@@ -12,6 +12,11 @@ description: Predict the output shape of a NumPy operation and trace each result
 publish: true
 ---
 
+> [!abstract] Central idea
+> Broadcasting is coordinate-dependent reuse. Each operand varies along some output axes and is constant along others. A singleton axis says: reuse the value at coordinate zero along this axis.
+>
+> **You will be able to:** predict legal broadcasts, derive operand shapes from an equation, detect semantically wrong broadcasts, and estimate the memory cost of their outputs.
+
 How do three values and two offsets produce six sums? Give the values a **column axis** and the offsets a **row axis**. Each output cell then picks one value from its column and one offset from its row.
 
 ```python
@@ -62,6 +67,48 @@ So `result[1, 2]` is `3 + 20 = 23`. The full result is:
 
 The grid shows how coordinates are reused. NumPy can read the same input value multiple times without making tiled copies of the inputs. The addition still produces a new result array.
 
+## The general rule: trace any output coordinate
+
+First align all operand ranks by prepending singleton axes. For an output coordinate (i,j,k), an operand of aligned shape (B,1,D) reads (i,0,k). An operand of shape (1,T,1) reads (0,j,0). For each aligned axis, use the output index if the operand's axis is not singleton, or zero if it is. Missing leading axes are ignored when indexing the original operand.
+
+This is why broadcasting is coordinate reuse, not physical stretching. It also explains why matching lengths alone do not guarantee matching meaning.
+
+## Design a broadcast backwards
+
+In real ML code, start with the equation rather than the input shapes. For X shaped (B,T,D):
+
+| Quantity | Depends on | Aligned shape |
+| --- | --- | --- |
+| One weight per sequence | b | (B,1,1) |
+| One weight per token | b,t | (B,T,1) |
+| Shared position bias | t | (1,T,1) |
+| Feature bias | d | (1,1,D) |
+| Sequence mean per feature | b,d | (B,1,D) |
+
+For example, to center each sequence independently (unpadded data):
+
+$
+Y_{b,t,d}=X_{b,t,d}-\mu_{b,d}
+$
+
+```python
+mu = X.mean(axis=1)                 # (B,D)
+Y = X - mu[:, None, :]             # (B,T,D)
+# equivalent: X - X.mean(axis=1, keepdims=True)
+```
+
+**Derivation rule:** name the target axes, identify which coordinates each operand depends on, insert singleton axes wherever it is invariant, then verify one output value.
+
+<iframe class="note-explorer tensor-lab" title="Broadcast shape and dependency laboratory" src="../Media/NumPy/tensor-lab.htm#broadcast" loading="lazy" sandbox="allow-scripts"></iframe>
+
+[Open the shape laboratory](../Media/NumPy/tensor-lab.htm#broadcast)
+
+> [!question] Complete the example
+> X has shape (8,32,128), and w has shape (32,), one weight per token position shared across batches. Complete `Y = X * w[___]`. What is the aligned shape?
+
+> [!example]- Feedback
+> `w[None, :, None]` gives (1,32,1). It varies only with token position. `w[:,None]` also works because the leading singleton is implicit.
+
 ## When the wrong axis fits
 
 Suppose each row describes a sequence and you have one denominator per row. Square arrays are a good test because both expressions below return the same shape and different values.
@@ -86,6 +133,77 @@ A batch of embeddings `X` has shape `(B, T, D)` for batch, token, and feature. A
 > ```python
 > masked = np.where(valid[..., None], X, 0)  # (B, T, D)
 > ```
+
+## Compose broadcasting and reduction: pairwise distances
+
+Given A of shape (N,D) and B of shape (M,D), compute every squared Euclidean distance.
+
+$
+S_{i,j}=\sum_d(A_{i,d}-B_{j,d})^2
+$
+
+A depends on (i,d); B depends on (j,d). Give i and j independent axes.
+
+```text
+A[:, None, :]     (N, 1, D)
+B[None, :, :]     (1, M, D)
+difference        (N, M, D)
+sum over d        (N, M)
+```
+
+```python
+diff = A[:, None, :] - B[None, :, :]
+S = (diff ** 2).sum(axis=-1)
+```
+
+Broadcasting creates the pairwise interactions; the reduction compresses each feature vector to one distance.
+
+> [!question] Transfer: pairwise dot products
+> Derive the aligned shapes for pairwise dot products instead of distances. Which operation changes? Which axis still disappears?
+
+> [!example]- Feedback
+> `(A[:,None,:] * B[None,:,:]).sum(axis=-1)` has shape (N,M). It computes the same mathematical operation as `A @ B.T`; the latter avoids materializing the full product tensor.
+
+### Under the hood: broadcasting is not free
+
+For N=M=1000, D=768 and float32, the inputs together occupy about 6.14 MB; just the difference tensor occupies 3.072 GB (decimal units). The squared tensor may introduce another large temporary. Broadcasting avoids tiled operand copies, not the output allocation.
+
+A mathematical reformulation avoids the (N,M,D) intermediate:
+
+$
+\|a-b\|^2=\|a\|^2+\|b\|^2-2a^\top b
+$
+
+```python
+a2 = (A ** 2).sum(axis=1)[:, None]
+b2 = (B ** 2).sum(axis=1)[None, :]
+S = a2 + b2 - 2 * (A @ B.T)
+```
+
+For floating-point values, cancellation can reduce accuracy for nearly identical vectors. Clamp tiny negative roundoff if appropriate, or choose a more numerically stable method when accuracy matters.
+
+## Key takeaways — mental model capsule
+
+> [!summary] Broadcasting in one minute
+> - Align shapes from the right. Equal dimensions or singleton dimensions are compatible.
+> - Singleton means invariant along that output coordinate; read coordinate zero.
+> - Work backwards from a desired equation: identify dependencies, insert singleton axes, verify a value.
+> - Equal sizes can hide a semantic axis error; test unequal dimensions too.
+> - Broadcasting can reuse input storage but still materialize a large output.
+
+## Cold recall and transfer
+
+Close the chapter before answering.
+1. X=(3,5,7), bias=(3,7). How do you apply one bias per batch and feature?
+2. Will (0,3) and (1,3) broadcast? What shape? What about (2,3) and (2,)?
+3. For A=(4,6), B=(9,6), derive a pairwise squared-distance implementation and the largest intermediate shape.
+
+> [!example]- Check your reasoning
+> 1. `X + bias[:,None,:]` uses (3,1,7).
+> 2. Yes, (0,3); no, the trailing sizes 3 and 2 conflict.
+> 3. Expand to (4,1,6) and (1,9,6), subtract, square, sum over the last axis. The difference has shape (4,9,6), result (4,9).
+
+Tomorrow, reconstruct the general coordinate rule from memory. In about a week, use it to derive an attention mask or pairwise similarity without looking. Adjust the spacing based on recall success.
 
 [NumPy broadcasting guide](https://numpy.org/doc/stable/user/basics.broadcasting.html)
 
