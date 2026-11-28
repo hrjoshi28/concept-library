@@ -1,0 +1,983 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Execution stack explorer</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #175c51;
+    --on: #fffdf7;
+    --error: #a33b35;
+    --warn-bg: #faeae8;
+    --warn-line: #d48983;
+    --warn-ink: #8c2f2a;
+    --code-bg: #eef2ec;
+    --badge-bg: rgba(23, 92, 81, 0.10);
+    font: 14.5px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #a7e1cf;
+    --on: #132b25;
+    --error: #f8aca5;
+    --warn-bg: rgba(248, 172, 165, 0.14);
+    --warn-line: #a85c56;
+    --warn-ink: #f8aca5;
+    --code-bg: #15211f;
+    --badge-bg: rgba(167, 225, 207, 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #192725;
+      --tile: #233331;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #2d5148;
+      --accent: #a7e1cf;
+      --on: #132b25;
+      --error: #f8aca5;
+      --warn-bg: rgba(248, 172, 165, 0.14);
+      --warn-line: #a85c56;
+      --warn-ink: #f8aca5;
+      --code-bg: #15211f;
+      --badge-bg: rgba(167, 225, 207, 0.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: transparent; }
+  main {
+    padding: clamp(.75rem, 2.5vw, 1.3rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  .lab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .35rem .75rem;
+  }
+  h1 { font: 400 clamp(1.3rem, 3.6vw, 1.75rem)/1.12 Georgia, serif; margin: 0; }
+  .subtitle { margin: .25rem 0 .55rem; color: var(--muted); font-size: .92rem; }
+  .lab-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: .16rem .55rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    font: 600 .74rem/1.3 ui-monospace, Menlo, monospace;
+  }
+  button {
+    min-height: 2.05rem;
+    font: inherit;
+    font-size: .88rem;
+    color: var(--ink);
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .25rem .62rem;
+    cursor: pointer;
+    transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"],
+  button[aria-selected="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  nav#tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .45rem;
+    margin: .5rem 0 .75rem;
+    padding-bottom: .65rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .75rem;
+    margin-bottom: .7rem;
+  }
+  .control-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem;
+  }
+  .group-label {
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-right: .15rem;
+  }
+
+  /* Tab 1: Strategy pipeline & metadata */
+  .pipeline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: .35rem;
+    margin: .55rem 0 .7rem;
+  }
+  .pipe-step {
+    flex: 1 1 125px;
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .45rem .55rem;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .pipe-step.highlight {
+    background: var(--active);
+    border-color: var(--accent);
+  }
+  .pipe-step.warn {
+    background: var(--warn-bg);
+    border-color: var(--warn-line);
+  }
+  .pipe-step .step-kicker {
+    font: 700 .7rem/1.2 ui-monospace, Menlo, monospace;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .pipe-step.warn .step-kicker { color: var(--warn-ink); }
+  .pipe-step.highlight .step-kicker { color: var(--accent); }
+  .pipe-step .step-title {
+    font-weight: 700;
+    font-size: .86rem;
+    margin-top: .12rem;
+    color: var(--ink);
+  }
+  .pipe-step .step-sub {
+    font-size: .77rem;
+    color: var(--muted);
+    margin-top: .08rem;
+  }
+  .pipe-arrow {
+    display: grid;
+    place-items: center;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: .95rem;
+    padding: 0 .05rem;
+    user-select: none;
+  }
+  .meta-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+    margin-bottom: .55rem;
+  }
+  .meta-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .48rem .6rem;
+  }
+  .meta-label {
+    font-size: .73rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+    color: var(--muted);
+  }
+  .meta-val {
+    font-size: .88rem;
+    font-weight: 600;
+    color: var(--ink);
+    margin-top: .15rem;
+  }
+  .tradeoff-strip {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: .45rem;
+    padding: .42rem .65rem;
+    font-size: .84rem;
+    color: var(--ink);
+    margin-bottom: .55rem;
+  }
+  .tradeoff-strip strong { color: var(--accent); }
+  .code-box {
+    margin: 0;
+    padding: .55rem .7rem;
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    font: .8rem/1.48 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--ink);
+    overflow-x: auto;
+    white-space: pre;
+  }
+
+  /* Tab 2: Fusion & Memory Traffic */
+  .compare-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .65rem;
+    margin: .5rem 0 .65rem;
+  }
+  .flow-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    padding: .65rem .72rem;
+    display: flex;
+    flex-direction: column;
+    gap: .45rem;
+  }
+  .flow-card.fused {
+    border-color: var(--accent);
+  }
+  .flow-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .4rem;
+  }
+  .flow-title {
+    font-weight: 700;
+    font-size: .92rem;
+    color: var(--ink);
+  }
+  .flow-formula {
+    font: 600 .78rem ui-monospace, Menlo, monospace;
+    color: var(--muted);
+  }
+  .flow-card.fused .flow-formula { color: var(--accent); }
+  .bar-track {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .24rem;
+  }
+  .bar-segments {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: .2rem;
+  }
+  .seg {
+    border-radius: .3rem;
+    padding: .34rem .12rem;
+    text-align: center;
+    font: 600 .72rem/1.15 ui-monospace, Menlo, monospace;
+    background: var(--active);
+    border: 1px solid var(--accent);
+    color: var(--ink);
+  }
+  .seg.temp {
+    background: var(--warn-bg);
+    border-color: var(--warn-line);
+    color: var(--warn-ink);
+  }
+  .seg.saved {
+    background: transparent;
+    border: 1px dashed var(--accent);
+    color: var(--accent);
+    grid-column: span 2;
+    display: grid;
+    place-items: center;
+    font-family: system-ui, sans-serif;
+    font-size: .73rem;
+  }
+  .flow-stat {
+    font: 700 1.05rem/1.2 ui-monospace, Menlo, monospace;
+    color: var(--ink);
+  }
+  .flow-card.fused .flow-stat { color: var(--accent); }
+  .flow-note {
+    font-size: .8rem;
+    color: var(--muted);
+  }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+    margin-bottom: .5rem;
+  }
+  .kpi-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .48rem .6rem;
+  }
+  .kpi-card.accent {
+    background: var(--active);
+    border-color: var(--accent);
+  }
+  .kpi-val {
+    font: 700 1.02rem/1.25 ui-monospace, Menlo, monospace;
+    color: var(--ink);
+    margin-top: .1rem;
+  }
+  .kpi-card.accent .kpi-val { color: var(--accent); }
+  .footnote {
+    font-size: .78rem;
+    color: var(--muted);
+    margin: .2rem 0 0;
+  }
+
+  /* Tab 3: Triton Block & Mask Map */
+  .strip-label {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .3rem;
+    font-size: .8rem;
+    color: var(--muted);
+    margin: .3rem 0 .35rem;
+  }
+  .mem-strip {
+    display: grid;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+    gap: .18rem;
+    margin-bottom: .55rem;
+  }
+  .mem-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.35rem;
+    border-radius: .32rem;
+    border: 1px solid var(--line);
+    background: var(--tile);
+    font: 600 .72rem/1.15 ui-monospace, Menlo, monospace;
+    color: var(--muted);
+    padding: .15rem .05rem;
+  }
+  .mem-cell.block-sep { margin-left: .18rem; }
+  .mem-cell.oob {
+    border-style: dashed;
+    background: transparent;
+    opacity: .72;
+  }
+  .mem-cell.pid-active {
+    background: var(--active);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+    color: var(--ink);
+  }
+  .mem-cell.pid-masked {
+    background: var(--warn-bg);
+    border: 1.5px dashed var(--warn-line);
+    color: var(--warn-ink);
+  }
+  .mem-cell .mtag {
+    font-size: .62rem;
+    font-weight: 700;
+    margin-top: .08rem;
+  }
+  .lane-strip {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: .28rem;
+    margin-bottom: .6rem;
+  }
+  .lane-cell {
+    border-radius: .4rem;
+    padding: .34rem .25rem;
+    text-align: center;
+    border: 1px solid var(--accent);
+    background: var(--active);
+    font: 600 .76rem/1.25 ui-monospace, Menlo, monospace;
+    color: var(--ink);
+  }
+  .lane-cell.masked {
+    background: transparent;
+    border: 1.5px dashed var(--warn-line);
+    color: var(--muted);
+  }
+  .lane-cell .lane-sub {
+    display: block;
+    font-size: .68rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .lane-cell.masked .lane-sub { color: var(--warn-ink); }
+
+  @media (max-width: 680px) {
+    .meta-grid, .compare-grid, .kpi-row {
+      grid-template-columns: 1fr;
+    }
+    .mem-strip {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+    }
+    .mem-cell.block-sep { margin-left: 0; }
+    .lane-strip {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .pipe-arrow { display: none; }
+  }
+</style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
+<main id="lab-root">
+  <div class="lab-header">
+    <h1>Execution stack explorer</h1>
+    <span class="lab-pill">y = a ⊙ b + c</span>
+  </div>
+  <p class="subtitle">Compare six execution strategies, quantify fusion memory savings, and trace Triton block masks.</p>
+  <nav aria-label="Explorer tabs" id="tabs" role="tablist"></nav>
+  <section id="panel" role="tabpanel"></section>
+</main>
+<script>
+"use strict";
+
+const panel = document.querySelector("#panel");
+const tabsNav = document.querySelector("#tabs");
+
+function el(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  if (text !== "") node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function btn(text, onClick) {
+  const node = el("button", text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+/* ==================== TAB 1: SIX STRATEGIES ==================== */
+const STRATEGIES = {
+  cpython: {
+    label: "CPython",
+    unit: "1 Python bytecode op per element",
+    uncertainty: "None upfront (checks types on every iteration)",
+    passes: "Boxed heap chasing + 1 list allocation",
+    tradeoff: "Maximum flexibility and zero compile latency, but orders of magnitude slower on numeric loops.",
+    steps: [
+      { kicker: "Loop", title: "Python for-loop", sub: "Iterates N boxed objects", tone: "warn" },
+      { kicker: "Dispatch", title: "Dynamic type check", sub: "Unbox & lookup __mul__, __add__", tone: "warn" },
+      { kicker: "CPU", title: "Scalar ops × N", sub: "Re-box each float/int", tone: "warn" },
+    ],
+    code: [
+      "# Element-by-element dynamic dispatch",
+      "y = [a[i] * b[i] + c[i] for i in range(n)]",
+      "# Every i: unbox PyObject -> check type -> scalar op -> box result",
+    ].join("\n"),
+  },
+  numpy: {
+    label: "NumPy",
+    unit: "1 eager array op (ufunc)",
+    uncertainty: "Element dtype & memory layout (checked once per op)",
+    passes: "2 passes (6 × width B/elem: writes & reads temp a*b)",
+    tradeoff: "Instant C/SIMD speed with zero compile time, but eager evaluation materializes intermediate arrays.",
+    steps: [
+      { kicker: "Op 1", title: "C kernel: a * b", sub: "1 header check + SIMD", tone: "normal" },
+      { kicker: "RAM", title: "Write & read temp", sub: "Allocates intermediate buffer", tone: "warn" },
+      { kicker: "Op 2", title: "C kernel: temp + c", sub: "1 header check + SIMD", tone: "normal" },
+    ],
+    code: [
+      "# Eager execution: two separate native C/SIMD loops",
+      "tmp = np.multiply(a, b)   # reads a, b -> writes tmp to RAM",
+      "y   = np.add(tmp, c)      # reads tmp, c -> writes y to RAM",
+      "# Same math as y = a * b + c, but tmp crosses memory twice",
+    ].join("\n"),
+  },
+  numba: {
+    label: "Numba",
+    unit: "1 numerical Python function",
+    uncertainty: "Argument dtypes, ranks, and loop types (at first call)",
+    passes: "1 fused pass (4 × width B/elem; temp stays in register)",
+    tradeoff: "Compiles custom Python loops to native fused LLVM machine code, with first-call JIT overhead.",
+    steps: [
+      { kicker: "Specialize", title: "Type inference", sub: "Locks float32[:] signatures", tone: "normal" },
+      { kicker: "LLVM JIT", title: "Single fused loop", sub: "FMA + SIMD auto-vectorize", tone: "highlight" },
+      { kicker: "CPU", title: "1 memory pass", sub: "No temp array allocated", tone: "highlight" },
+    ],
+    code: [
+      "@njit",
+      "def fma_loop(a, b, c):",
+      "    y = np.empty_like(a)",
+      "    for i in range(a.size):",
+      "        y[i] = a[i] * b[i] + c[i]  # fused in CPU registers",
+      "    return y",
+    ].join("\n"),
+  },
+  jax: {
+    label: "JAX",
+    unit: "Whole pure tensor graph (jaxpr → XLA HLO)",
+    uncertainty: "Static shapes, dtypes, and full op graph across functions",
+    passes: "1 fused pass (4 × width B/elem + dead-code & layout opts)",
+    tradeoff: "Aggressive whole-graph fusion on CPU/GPU/TPU, but requires pure functions and static shapes.",
+    steps: [
+      { kicker: "Trace", title: "Build jaxpr IR", sub: "Abstract shapes & dtypes", tone: "normal" },
+      { kicker: "XLA", title: "Graph fusion", sub: "Fuses mul+add, plans buffers", tone: "highlight" },
+      { kicker: "Target", title: "1 compiled kernel", sub: "CPU / GPU / TPU codegen", tone: "highlight" },
+    ],
+    code: [
+      "@jax.jit",
+      "def fma(a, b, c):",
+      "    return a * b + c",
+      "# jaxpr -> XLA HLO fusion: %y = f32[N] fusion(a, b, c)",
+      "# Emits one fused kernel; intermediate product never hits HBM/RAM",
+    ].join("\n"),
+  },
+  torch: {
+    label: "torch.compile",
+    unit: "Captured PyTorch FX graph (TorchDynamo + Inductor)",
+    uncertainty: "Guard-verified shapes, dtypes, and device placements",
+    passes: "1 fused pass (4 × width B/elem via generated Triton/C++)",
+    tradeoff: "Preserves idiomatic PyTorch with automatic graph capture, with graph breaks/recompiles if shapes churn.",
+    steps: [
+      { kicker: "Dynamo", title: "Bytecode capture", sub: "Builds FX graph + guards", tone: "normal" },
+      { kicker: "Inductor", title: "Loop fusion IR", sub: "Generates Triton / C++ kernel", tone: "highlight" },
+      { kicker: "Hardware", title: "1 fused launch", sub: "Temp kept in registers", tone: "highlight" },
+    ],
+    code: [
+      "@torch.compile",
+      "def fma(a, b, c):",
+      "    return a * b + c",
+      "# TorchInductor lowers mul+add into one pointwise Triton/OpenMP kernel",
+      "# Guards verify dtype/device/contiguity; falls back cleanly if violated",
+    ].join("\n"),
+  },
+  triton: {
+    label: "Triton",
+    unit: "1 explicit GPU program block (BLOCK_SIZE tile)",
+    uncertainty: "Block tile geometry, pointer arithmetic, and tail masks",
+    passes: "1 fused pass (4 × width B/elem; explicit SRAM/register control)",
+    tradeoff: "Near-CUDA performance in Python for custom fused kernels (e.g. FlashAttention), at the cost of manual tiling.",
+    steps: [
+      { kicker: "Grid", title: "Launch cdiv(N, B)", sub: "Each PID owns a tile", tone: "normal" },
+      { kicker: "Mask", title: "Guarded tl.load", sub: "mask = offsets < N", tone: "highlight" },
+      { kicker: "Registers", title: "a * b + c → store", sub: "Single coalesced pass", tone: "highlight" },
+    ],
+    code: [
+      "@triton.jit",
+      "def fma_kernel(a_p, b_p, c_p, y_p, N, BLOCK: tl.constexpr):",
+      "    offs = tl.program_id(0) * BLOCK + tl.arange(0, BLOCK)",
+      "    mask = offs < N",
+      "    a = tl.load(a_p + offs, mask=mask, other=0.0)",
+      "    y = a * tl.load(b_p + offs, mask=mask) + tl.load(c_p + offs, mask=mask)",
+      "    tl.store(y_p + offs, y, mask=mask)",
+    ].join("\n"),
+  },
+};
+
+function renderStrategiesTab() {
+  let active = "numpy";
+  const controls = el("div", "", "controls-row");
+  const pillGroup = el("div", "", "control-group");
+  pillGroup.append(el("span", "Strategy", "group-label"));
+
+  const pipelineEl = el("div", "", "pipeline");
+  const metaGrid = el("div", "", "meta-grid");
+  const tradeoffEl = el("div", "", "tradeoff-strip");
+  const codeEl = el("pre", "", "code-box");
+
+  const buttons = Object.entries(STRATEGIES).map(([key, spec]) => {
+    const b = btn(spec.label, () => {
+      active = key;
+      update();
+    });
+    pillGroup.append(b);
+    return [key, b];
+  });
+  controls.append(pillGroup);
+
+  function update() {
+    const spec = STRATEGIES[active];
+    for (const [key, b] of buttons) {
+      b.setAttribute("aria-pressed", String(key === active));
+    }
+
+    pipelineEl.replaceChildren();
+    spec.steps.forEach((step, idx) => {
+      if (idx > 0) pipelineEl.append(el("div", "→", "pipe-arrow"));
+      const card = el("div", "", `pipe-step${step.tone === "highlight" ? " highlight" : step.tone === "warn" ? " warn" : ""}`);
+      card.append(
+        el("div", step.kicker, "step-kicker"),
+        el("div", step.title, "step-title"),
+        el("div", step.sub, "step-sub")
+      );
+      pipelineEl.append(card);
+    });
+
+    metaGrid.replaceChildren();
+    const fields = [
+      ["Unit of execution / compilation", spec.unit],
+      ["Uncertainty removed", spec.uncertainty],
+      ["Memory passes over arrays", spec.passes],
+    ];
+    for (const [label, value] of fields) {
+      const card = el("div", "", "meta-card");
+      card.append(el("div", label, "meta-label"), el("div", value, "meta-val"));
+      metaGrid.append(card);
+    }
+
+    tradeoffEl.replaceChildren();
+    tradeoffEl.append(el("strong", "Key tradeoff: "), document.createTextNode(spec.tradeoff));
+    codeEl.textContent = spec.code;
+  }
+
+  panel.append(controls, pipelineEl, metaGrid, tradeoffEl, codeEl);
+  update();
+}
+
+/* ==================== TAB 2: FUSION & MEMORY TRAFFIC ==================== */
+const SIZES = [
+  { key: "1k", label: "1K", n: 1e3 },
+  { key: "1m", label: "1M", n: 1e6 },
+  { key: "1b", label: "1B", n: 1e9 },
+];
+const DTYPES = [
+  { key: "fp16", label: "FP16 (2 B)", bytes: 2 },
+  { key: "fp32", label: "FP32 (4 B)", bytes: 4 },
+  { key: "fp64", label: "FP64 (8 B)", bytes: 8 },
+];
+
+function formatBytesGB(bytes) {
+  const gb = bytes / 1e9;
+  if (gb >= 1) return `${gb.toFixed(2)} GB`;
+  if (gb >= 0.001) return `${gb.toFixed(4)} GB (${(bytes / 1e6).toFixed(1)} MB)`;
+  return `${gb.toFixed(6)} GB (${(bytes / 1e3).toFixed(1)} KB)`;
+}
+
+function renderFusionTab() {
+  let sizeKey = "1b";
+  let dtypeKey = "fp32";
+
+  const controls = el("div", "", "controls-row");
+  const sizeGroup = el("div", "", "control-group");
+  sizeGroup.append(el("span", "Array size", "group-label"));
+  const dtypeGroup = el("div", "", "control-group");
+  dtypeGroup.append(el("span", "Dtype", "group-label"));
+
+  const sizeBtns = SIZES.map(item => {
+    const b = btn(item.label, () => {
+      sizeKey = item.key;
+      update();
+    });
+    sizeGroup.append(b);
+    return [item.key, b];
+  });
+  const dtypeBtns = DTYPES.map(item => {
+    const b = btn(item.label, () => {
+      dtypeKey = item.key;
+      update();
+    });
+    dtypeGroup.append(b);
+    return [item.key, b];
+  });
+  controls.append(sizeGroup, dtypeGroup);
+
+  const compareGrid = el("div", "", "compare-grid");
+  const kpiRow = el("div", "", "kpi-row");
+  const note = el(
+    "p",
+    "Note: Idealized logical memory traffic accounting (decimal GB = 10⁹ B; ignores CPU/GPU cache hits, write-allocate, and alignment).",
+    "footnote"
+  );
+
+  function buildFlowCard({ title, formula, segments, stat, desc, fused }) {
+    const card = el("div", "", `flow-card${fused ? " fused" : ""}`);
+    const head = el("div", "", "flow-head");
+    head.append(el("span", title, "flow-title"), el("span", formula, "flow-formula"));
+
+    const track = el("div", "", "bar-track");
+    const segRow = el("div", "", "bar-segments");
+    for (const seg of segments) {
+      segRow.append(el("div", seg.text, `seg${seg.cls ? " " + seg.cls : ""}`));
+    }
+    track.append(segRow);
+
+    card.append(head, track, el("div", stat, "flow-stat"), el("div", desc, "flow-note"));
+    return card;
+  }
+
+  function update() {
+    for (const [k, b] of sizeBtns) b.setAttribute("aria-pressed", String(k === sizeKey));
+    for (const [k, b] of dtypeBtns) b.setAttribute("aria-pressed", String(k === dtypeKey));
+
+    const size = SIZES.find(s => s.key === sizeKey);
+    const dtype = DTYPES.find(d => d.key === dtypeKey);
+    const arrayBytes = size.n * dtype.bytes;
+    const unfusedBytes = 6 * arrayBytes;
+    const fusedBytes = 4 * arrayBytes;
+    const avoidedTraffic = 2 * arrayBytes;
+
+    compareGrid.replaceChildren(
+      buildFlowCard({
+        title: "Unfused NumPy (2 passes)",
+        formula: `6 × ${dtype.bytes} B = ${6 * dtype.bytes} B/elem`,
+        segments: [
+          { text: "Rd a" },
+          { text: "Rd b" },
+          { text: "Wr tmp", cls: "temp" },
+          { text: "Rd tmp", cls: "temp" },
+          { text: "Rd c" },
+          { text: "Wr y" },
+        ],
+        stat: formatBytesGB(unfusedBytes),
+        desc: `Allocates a ${formatBytesGB(arrayBytes)} temp buffer for a * b, then writes and re-reads it.`,
+        fused: false,
+      }),
+      buildFlowCard({
+        title: "Fused Kernel (1 pass)",
+        formula: `4 × ${dtype.bytes} B = ${4 * dtype.bytes} B/elem`,
+        segments: [
+          { text: "Rd a" },
+          { text: "Rd b" },
+          { text: "Rd c" },
+          { text: "Wr y" },
+          { text: "tmp stays in register", cls: "saved" },
+        ],
+        stat: formatBytesGB(fusedBytes),
+        desc: "Product a * b stays in CPU/GPU registers — zero temporary buffer written to RAM/HBM.",
+        fused: true,
+      })
+    );
+
+    kpiRow.replaceChildren();
+    const kpis = [
+      ["Temp buffer avoided", formatBytesGB(arrayBytes), false],
+      ["Temp traffic saved (W+R)", formatBytesGB(avoidedTraffic), false],
+      ["Logical traffic reduction", "33.3% (6 → 4 passes)", true],
+    ];
+    for (const [label, val, accent] of kpis) {
+      const card = el("div", "", `kpi-card${accent ? " accent" : ""}`);
+      card.append(el("div", label, "meta-label"), el("div", val, "kpi-val"));
+      kpiRow.append(card);
+    }
+  }
+
+  panel.append(controls, compareGrid, kpiRow, note);
+  update();
+}
+
+/* ==================== TAB 3: TRITON BLOCK & MASK MAP ==================== */
+const BLOCK_SIZE = 8;
+const STRIP_LEN = 24;
+
+function renderTritonTab() {
+  let nVal = 20;
+  let pid = 2;
+
+  const controls = el("div", "", "controls-row");
+  const nGroup = el("div", "", "control-group");
+  nGroup.append(el("span", "Vector length", "group-label"));
+  const pidGroup = el("div", "", "control-group");
+  pidGroup.append(el("span", "Program ID", "group-label"));
+
+  const nBtns = [20, 24].map(val => {
+    const b = btn(`N = ${val}`, () => {
+      nVal = val;
+      update();
+    });
+    nGroup.append(b);
+    return [val, b];
+  });
+  const pidBtns = [0, 1, 2, 3].map(val => {
+    const b = btn(`PID ${val}`, () => {
+      pid = val;
+      update();
+    });
+    pidGroup.append(b);
+    return [val, b];
+  });
+  controls.append(nGroup, pidGroup);
+
+  const memHeader = el("div", "", "strip-label");
+  const memStrip = el("div", "", "mem-strip");
+  const laneHeader = el("div", "", "strip-label");
+  const laneStrip = el("div", "", "lane-strip");
+  const traceBox = el("pre", "", "code-box");
+
+  function update() {
+    for (const [v, b] of nBtns) b.setAttribute("aria-pressed", String(v === nVal));
+    for (const [v, b] of pidBtns) b.setAttribute("aria-pressed", String(v === pid));
+
+    const offsets = Array.from({ length: BLOCK_SIZE }, (_, lane) => pid * BLOCK_SIZE + lane);
+    const masks = offsets.map(off => off < nVal);
+    const activeOffsets = offsets.filter((_, i) => masks[i]);
+    const activeCount = activeOffsets.length;
+    const maskedCount = BLOCK_SIZE - activeCount;
+
+    memHeader.replaceChildren(
+      el("span", `24-cell memory view (BLOCK_SIZE = ${BLOCK_SIZE} · valid indices 0..${nVal - 1})`),
+      el("span", pid === 3 ? "PID 3 offsets 24..31 fall past the 24-cell strip" : `Highlighted: PID ${pid} slots ${offsets[0]}..${offsets[7]}`)
+    );
+
+    memStrip.replaceChildren();
+    for (let idx = 0; idx < STRIP_LEN; idx++) {
+      const inPid = idx >= offsets[0] && idx <= offsets[BLOCK_SIZE - 1];
+      const inBounds = idx < nVal;
+      const cell = el("div", "", "mem-cell");
+      if (idx > 0 && idx % BLOCK_SIZE === 0) cell.classList.add("block-sep");
+      if (!inBounds) cell.classList.add("oob");
+      if (inPid && inBounds) cell.classList.add("pid-active");
+      if (inPid && !inBounds) cell.classList.add("pid-masked");
+
+      cell.append(
+        el("span", String(idx)),
+        el("span", inPid ? (inBounds ? "T" : "F") : (inBounds ? "·" : "×"), "mtag")
+      );
+      memStrip.append(cell);
+    }
+
+    laneHeader.replaceChildren(
+      el("span", `PID ${pid} vector lanes (offsets = ${pid} × 8 + arange(0, 8))`),
+      el("span", `${activeCount} active · ${maskedCount} masked (other=0)`)
+    );
+
+    laneStrip.replaceChildren();
+    offsets.forEach((off, lane) => {
+      const ok = masks[lane];
+      const cell = el("div", "", `lane-cell${ok ? "" : " masked"}`);
+      cell.append(
+        document.createTextNode(`off ${off}`),
+        el("span", ok ? "mask=True" : "mask=False (0)", "lane-sub")
+      );
+      laneStrip.append(cell);
+    });
+
+    const maskList = masks.map(m => (m ? "T" : "F")).join(", ");
+    const rangeDesc = activeCount > 0
+      ? `indices [${activeOffsets[0]}..${activeOffsets[activeCount - 1]}] (${activeCount} valid lanes)`
+      : "0 lanes written (all offsets >= N safely skipped)";
+    traceBox.textContent = [
+      `pid     = ${pid}   # grid = cdiv(${nVal}, 8) = ${Math.ceil(nVal / BLOCK_SIZE)} needed`,
+      `offsets = ${pid} * 8 + tl.arange(0, 8)  -> [${offsets.join(", ")}]`,
+      `mask    = offsets < ${nVal}              -> [${maskList}]`,
+      `a, b, c = tl.load(ptr + offsets, mask=mask, other=0.0)`,
+      `y       = a * b + c   # masked tail lanes compute 0*0+0 safely`,
+      `tl.store(y_ptr + offsets, y, mask=mask)  # writes ${rangeDesc}`,
+    ].join("\n");
+  }
+
+  panel.append(controls, memHeader, memStrip, laneHeader, laneStrip, traceBox);
+  update();
+}
+
+/* ==================== TAB ROUTING ==================== */
+const TABS = [
+  { key: "strategies", label: "1. Six Strategies", render: renderStrategiesTab },
+  { key: "fusion", label: "2. Fusion & Memory Traffic", render: renderFusionTab },
+  { key: "triton", label: "3. Triton Block & Mask Map", render: renderTritonTab },
+];
+
+let currentTab = null;
+const tabButtons = TABS.map(tab => {
+  const b = btn(tab.label, () => selectTab(tab.key));
+  b.setAttribute("role", "tab");
+  tabsNav.append(b);
+  return [tab.key, b];
+});
+
+function selectTab(key) {
+  const tab = TABS.find(t => t.key === key) || TABS[0];
+  if (tab.key === currentTab) return;
+  currentTab = tab.key;
+  for (const [k, b] of tabButtons) {
+    b.setAttribute("aria-selected", String(k === tab.key));
+  }
+  panel.replaceChildren();
+  tab.render();
+}
+
+function applyHash() {
+  const cleaned = window.location.hash.replace(/^#/, "").trim().toLowerCase();
+  const match = TABS.find(t => t.key === cleaned);
+  selectTab(match ? match.key : "strategies");
+}
+
+window.addEventListener("hashchange", applyHash);
+applyHash();
+</script>
+</body>
+</html>

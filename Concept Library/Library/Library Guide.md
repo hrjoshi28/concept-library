@@ -4,7 +4,7 @@ Open the [Concept Catalog](Catalog.base) to browse by topic. The **Review** view
 
 New notes start in **Drafts**. Run **Templates: Insert template**, then select **Study guide** or **DSA problem**. Set the `topic` to match the section so the catalog can group it. When the guide is ready to share, move it to its topic folder, set `status: Ready` and `publish: true`, and commit its Markdown and any publication assets.
 
-For sequential multi-chapter courses (such as the 13-chapter NumPy Foundations track under `Tensor Foundations`), add a track hub `index.md` and prefix chapters with zero-padded numbers (`01 - ...`, `02 - ...`) so both `Catalog.base` and Quartz's sidebar Explorer preserve the exact teaching order. Keep exercises self-contained with collapsed answer callouts rather than linking to local-only servers.
+For sequential multi-chapter courses (such as the 14-chapter NumPy Foundations track under `Tensor Foundations`), add a track hub `index.md` and prefix chapters with zero-padded numbers (`01 - ...`, `02 - ...`) so both `Catalog.base` and Quartz's sidebar Explorer preserve the exact teaching order. Keep exercises self-contained with collapsed answer callouts rather than linking to local-only servers.
 
 | Section | What belongs here |
 | --- | --- |

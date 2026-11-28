@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="426" viewBox="0 0 860 426" role="img" aria-labelledby="title desc">
+  <title id="title">CPython element-level uncertainty versus NumPy operation-level dispatch and SIMD</title>
+  <desc id="desc">Top panel shows a CPython list of four scattered boxed integer objects requiring repeated runtime type checks, method lookups, and four separate scalar CPU instructions. Bottom panel shows a NumPy ndarray with one header check for dtype int64 and shape 4 selecting a precompiled native C kernel over a contiguous raw memory buffer, executing one 4-lane SIMD vector instruction with cache prefetch. Bottom takeaway: Constraints remove uncertainty, enabling precompiled kernels, SIMD, and CPU cache efficiency.</desc>
+  <defs>
+    <marker id="arrow-warn" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 1L7 4L0 7" fill="none" stroke="#a33b35" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 1L7 4L0 7" fill="none" stroke="#175c51" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-muted" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0.8L5 3L0 5.2" fill="none" stroke="#8a6c68" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font: 400 26px Georgia, serif; fill: #172e2b; }
+    .subtitle { font: 400 13.5px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .sec-warn { font: 700 15px system-ui, -apple-system, sans-serif; fill: #a33b35; }
+    .sec-teal { font: 700 15px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .pill-warn { font: 600 11.5px system-ui, -apple-system, sans-serif; fill: #8c2f2a; }
+    .pill-teal { font: 600 11.5px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .hint { font: 500 12px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .hint-teal { font: 600 12px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .box-head-warn { font: 700 12px system-ui, -apple-system, sans-serif; fill: #8c2f2a; }
+    .box-head-teal { font: 700 12px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .box-head-on { font: 700 12.5px system-ui, -apple-system, sans-serif; fill: #fffdf7; }
+    .small { font: 400 11.2px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .small-on { font: 500 11px system-ui, -apple-system, sans-serif; fill: #d3ece2; }
+    .mono { font: 600 11.5px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .mono-muted { font: 600 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #5c3b38; }
+    .mono-on { font: 700 12px ui-monospace, Menlo, Consolas, monospace; fill: #fffdf7; }
+    .takeaway { font: 600 13.5px system-ui, -apple-system, sans-serif; fill: #fffdf7; }
+  </style>
+
+  <!-- Theme-neutral parchment canvas -->
+  <rect width="860" height="426" rx="22" fill="#f5f4ee"/>
+
+  <!-- Header -->
+  <text x="30" y="44" class="title">Removing uncertainty unlocks hardware speed</text>
+  <text x="30" y="67" class="subtitle">Why CPython lists dispatch one boxed element at a time while NumPy streams contiguous vectors</text>
+
+  <!-- ==================== TOP PANEL: CPython list ==================== -->
+  <rect x="28" y="84" width="804" height="134" rx="12" fill="#fffdf7" stroke="#d5ded6" stroke-width="1.2"/>
+  <text x="44" y="107" class="sec-warn">CPython list</text>
+  <rect x="152" y="92" width="168" height="21" rx="10.5" fill="#faeae8" stroke="#d48983" stroke-width="1"/>
+  <text x="236" y="106.5" class="pill-warn" text-anchor="middle">Element-level uncertainty</text>
+  <text x="816" y="107" class="hint" text-anchor="end">Types unknown upfront · verify every element</text>
+
+  <!-- Step 1: Pointer array + scattered boxed objects -->
+  <text x="44" y="129" class="small">Pointer slots → scattered heap PyObjects</text>
+  <g fill="#f5f4ee" stroke="#c8beb8" stroke-width="1">
+    <rect x="44" y="135" width="52" height="20" rx="4"/>
+    <rect x="96" y="135" width="52" height="20" rx="4"/>
+    <rect x="148" y="135" width="52" height="20" rx="4"/>
+    <rect x="200" y="135" width="52" height="20" rx="4"/>
+  </g>
+  <g class="mono-muted" text-anchor="middle">
+    <text x="70" y="149">ptr 0</text>
+    <text x="122" y="149">ptr 1</text>
+    <text x="174" y="149">ptr 2</text>
+    <text x="226" y="149">ptr 3</text>
+  </g>
+  <!-- Dashed pointers to scattered boxes -->
+  <g fill="none" stroke="#9e7a75" stroke-width="1.15" stroke-dasharray="3 2" marker-end="url(#arrow-muted)">
+    <path d="M70 155 L64 172"/>
+    <path d="M122 155 L131 180"/>
+    <path d="M174 155 L186 171"/>
+    <path d="M226 155 L252 179"/>
+  </g>
+  <!-- Scattered boxed PyObjects -->
+  <g fill="#faeae8" stroke="#d48983" stroke-width="1.1">
+    <rect x="40" y="175" width="54" height="28" rx="6"/>
+    <rect x="104" y="182" width="54" height="28" rx="6"/>
+    <rect x="166" y="173" width="54" height="28" rx="6"/>
+    <rect x="228" y="181" width="54" height="28" rx="6"/>
+  </g>
+  <g class="mono" text-anchor="middle">
+    <text x="67" y="193">int 10</text>
+    <text x="131" y="200">int 20</text>
+    <text x="193" y="191">int 30</text>
+    <text x="255" y="199">int 40</text>
+  </g>
+
+  <!-- Arrow 1 -->
+  <line x1="292" y1="168" x2="322" y2="168" stroke="#a33b35" stroke-width="1.6" marker-end="url(#arrow-warn)"/>
+  <text x="307" y="160" class="pill-warn" text-anchor="middle">× 4</text>
+
+  <!-- Step 2: Repeated runtime dispatch -->
+  <rect x="330" y="126" width="236" height="80" rx="8" fill="#faeae8" stroke="#d48983" stroke-width="1.2"/>
+  <text x="448" y="144" class="box-head-warn" text-anchor="middle">Repeated runtime dispatch</text>
+  <text x="344" y="163" class="small">1. Unbox PyObject &amp; check type</text>
+  <text x="344" y="179" class="small">2. Resolve op method (__add__)</text>
+  <text x="344" y="195" class="small">3. Allocate &amp; box new int result</text>
+
+  <!-- Arrow 2 -->
+  <line x1="572" y1="168" x2="600" y2="168" stroke="#a33b35" stroke-width="1.6" marker-end="url(#arrow-warn)"/>
+
+  <!-- Step 3: 4 separate scalar instructions -->
+  <rect x="608" y="126" width="208" height="80" rx="8" fill="#fffdf7" stroke="#d48983" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="712" y="144" class="box-head-warn" text-anchor="middle">4 separate scalar instructions</text>
+  <g fill="#f5f4ee" stroke="#d48983" stroke-width="1">
+    <rect x="618" y="153" width="90" height="20" rx="4"/>
+    <rect x="716" y="153" width="90" height="20" rx="4"/>
+    <rect x="618" y="178" width="90" height="20" rx="4"/>
+    <rect x="716" y="178" width="90" height="20" rx="4"/>
+  </g>
+  <g class="mono-muted" text-anchor="middle">
+    <text x="663" y="167">ADD r0, 10</text>
+    <text x="761" y="167">ADD r1, 20</text>
+    <text x="663" y="192">ADD r2, 30</text>
+    <text x="761" y="192">ADD r3, 40</text>
+  </g>
+
+  <!-- ==================== BOTTOM PANEL: NumPy ndarray ==================== -->
+  <rect x="28" y="230" width="804" height="136" rx="12" fill="#fffdf7" stroke="#228073" stroke-width="1.4"/>
+  <text x="44" y="253" class="sec-teal">NumPy ndarray</text>
+  <rect x="174" y="238" width="168" height="21" rx="10.5" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="258" y="252.5" class="pill-teal" text-anchor="middle">Operation-level dispatch</text>
+  <text x="816" y="253" class="hint-teal" text-anchor="end">Fixed dtype &amp; shape · check once, stream raw data</text>
+
+  <!-- Step 1: 1 Header Check -->
+  <rect x="44" y="270" width="164" height="82" rx="8" fill="#d3ece2" stroke="#228073" stroke-width="1.2"/>
+  <text x="126" y="289" class="box-head-teal" text-anchor="middle">1 header check</text>
+  <text x="58" y="309" class="mono">dtype:  int64</text>
+  <text x="58" y="325" class="mono">shape:  (4,)</text>
+  <text x="58" y="341" class="mono">stride: (8 B,)</text>
+
+  <!-- Arrow 1 -->
+  <line x1="214" y1="311" x2="240" y2="311" stroke="#175c51" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+
+  <!-- Step 2: Precompiled C kernel -->
+  <rect x="248" y="270" width="144" height="82" rx="8" fill="#175c51"/>
+  <text x="320" y="298" class="box-head-on" text-anchor="middle">Precompiled</text>
+  <text x="320" y="315" class="box-head-on" text-anchor="middle">native C kernel</text>
+  <text x="320" y="336" class="small-on" text-anchor="middle">no Python loop</text>
+
+  <!-- Arrow 2 -->
+  <line x1="396" y1="311" x2="420" y2="311" stroke="#175c51" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+
+  <!-- Step 3: Contiguous raw memory buffer -->
+  <rect x="428" y="270" width="174" height="82" rx="8" fill="#fffdf7" stroke="#228073" stroke-width="1.2"/>
+  <text x="515" y="288" class="box-head-teal" text-anchor="middle">Contiguous raw buffer</text>
+  <g fill="#d3ece2" stroke="#228073" stroke-width="1.1">
+    <rect x="439" y="297" width="38" height="30" rx="3"/>
+    <rect x="477" y="297" width="38" height="30" rx="3"/>
+    <rect x="515" y="297" width="38" height="30" rx="3"/>
+    <rect x="553" y="297" width="38" height="30" rx="3"/>
+  </g>
+  <g class="mono" text-anchor="middle">
+    <text x="458" y="316">10</text>
+    <text x="496" y="316">20</text>
+    <text x="534" y="316">30</text>
+    <text x="572" y="316">40</text>
+  </g>
+  <text x="515" y="343" class="small" text-anchor="middle">Linear cache-line prefetch →</text>
+
+  <!-- Arrow 3 -->
+  <line x1="608" y1="311" x2="634" y2="311" stroke="#175c51" stroke-width="1.6" marker-end="url(#arrow-teal)"/>
+
+  <!-- Step 4: 1 SIMD vector instruction -->
+  <rect x="642" y="270" width="174" height="82" rx="8" fill="#d3ece2" stroke="#175c51" stroke-width="1.4"/>
+  <text x="729" y="288" class="box-head-teal" text-anchor="middle">1 SIMD vector instruction</text>
+  <rect x="655" y="297" width="148" height="30" rx="5" fill="#175c51"/>
+  <line x1="692" y1="297" x2="692" y2="327" stroke="#2d7a6e" stroke-width="1"/>
+  <line x1="729" y1="297" x2="729" y2="327" stroke="#2d7a6e" stroke-width="1"/>
+  <line x1="766" y1="297" x2="766" y2="327" stroke="#2d7a6e" stroke-width="1"/>
+  <g class="mono-on" text-anchor="middle">
+    <text x="673.5" y="316">10</text>
+    <text x="710.5" y="316">20</text>
+    <text x="747.5" y="316">30</text>
+    <text x="784.5" y="316">40</text>
+  </g>
+  <text x="729" y="343" class="pill-teal" text-anchor="middle">4 lanes · 1 vector cycle</text>
+
+  <!-- ==================== BOTTOM TAKEAWAY STRIP ==================== -->
+  <rect x="28" y="378" width="804" height="34" rx="9" fill="#175c51"/>
+  <text x="430" y="400" class="takeaway" text-anchor="middle">Constraints remove uncertainty  →  precompiled kernels + SIMD &amp; CPU cache</text>
+</svg>

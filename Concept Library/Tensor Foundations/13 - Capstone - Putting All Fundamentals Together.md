@@ -285,6 +285,8 @@ Solve all five challenges on paper or in a blank script **before** revealing the
 > - Choose operations by output geometry: **broadcast** to align, **mask** (`extract` / `where` / `where=`) to control participation, **reduce** (`keepdims=True`) to collapse, **gather/scatter/rank** (`flatnonzero`, `add.at`, `argpartition`, `take_along_axis`), **contract** (`@`, `einsum` with `optimize=True`, `tensordot`, thin `svd`), and **view** (`sliding_window_view`).
 > - Always test four invariants on production array code: **unequal axis sizes**, **dtype preservation** (`float32` vs `float64`), **empty/padding edge cases** (`lengths == 0`, `T == 0`, `NaN`/`inf`), and **peak intermediate memory & strided views**.
 
+Now that you can express any array algorithm cleanly in NumPy, [Chapter 14](14%20-%20Beyond%20NumPy%20-%20From%20Array%20Kernels%20to%20ML%20Compilers.md) zooms out to show how Numba, JAX, `torch.compile`, and Triton turn the exact same math into fused, hardware-aware ML compilers.
+
 ---
 
-[← Previous: 12. Under the Hood — Strides and Memory Layout](12%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) · [↑ Course Roadmap](index.md)
+[← Previous: 12. Under the Hood — Strides and Memory Layout](12%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) · [↑ Course Roadmap](index.md) · [Next: 14. Beyond NumPy — From Array Kernels to ML Compilers →](14%20-%20Beyond%20NumPy%20-%20From%20Array%20Kernels%20to%20ML%20Compilers.md)

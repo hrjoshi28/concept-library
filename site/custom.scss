@@ -340,7 +340,12 @@ article .el-hr + .el-p:last-child:has(> p > a.internal) > p {
 // Diagrams & Interactive Lab Iframes
 // ============================================================================
 
-article img:is([src$="broadcasting.svg"], [src$="mask-operations.svg"]) {
+article img:is(
+  [src$="broadcasting.svg"],
+  [src$="mask-operations.svg"],
+  [src$="uncertainty-and-simd.svg"],
+  [src$="execution-visibility-stack.svg"]
+) {
   content-visibility: visible;
   display: block;
   height: auto;
@@ -414,6 +419,23 @@ article img:is([src$="broadcasting.svg"], [src$="mask-operations.svg"]) {
   .note-explorer.tensor-lab[src$="#index-only"],
   .note-explorer.tensor-lab-compact {
     height: 540px;
+  }
+}
+
+.note-explorer.stack-explorer {
+  min-height: 540px;
+  height: 585px;
+}
+
+@media (max-width: 680px) {
+  .note-explorer.stack-explorer {
+    height: 820px;
+  }
+}
+
+@media (max-width: 500px) {
+  .note-explorer.stack-explorer {
+    height: 890px;
   }
 }
 
