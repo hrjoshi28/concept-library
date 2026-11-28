@@ -23,9 +23,7 @@ article li {
   line-height: 1.7;
 }
 
-article:has(.note-explorer) img[src$="broadcasting.svg"] {
-  display: none;
-}
+/* Keep static figures visible as accessible fallbacks. */
 
 .note-explorer {
   display: block;
@@ -45,9 +43,7 @@ article .callout[data-callout-metadata="walkthrough"] {
   display: none;
 }
 
-article:has(.mask-explorer) img[src$="mask-operations.svg"] {
-  display: none;
-}
+
 
 .note-explorer.mask-explorer {
   height: 425px;
@@ -64,3 +60,7 @@ article:has(.mask-explorer) img[src$="mask-operations.svg"] {
     height: 540px;
   }
 }
+
+.note-explorer.tensor-lab { height: 610px; }
+@media (max-width: 500px) { .note-explorer.tensor-lab { height: 720px; } }
+@media print { .note-explorer { display: none; } }
