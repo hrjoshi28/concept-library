@@ -16,10 +16,28 @@
     --accent: #175c51;
     --on: #fffdf7;
     --error: #a33b35;
+    --badge-bg: rgba(23, 92, 81, 0.10);
     font: 15px/1.5 system-ui, sans-serif;
   }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #a7e1cf;
+    --on: #132b25;
+    --error: #f8aca5;
+    --badge-bg: rgba(167, 225, 207, 0.14);
+  }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
       --paper: #192725;
       --tile: #233331;
       --ink: #e7f2ec;
@@ -29,17 +47,42 @@
       --accent: #a7e1cf;
       --on: #132b25;
       --error: #f8aca5;
+      --badge-bg: rgba(167, 225, 207, 0.14);
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; color: var(--ink); }
+  body { margin: 0; color: var(--ink); background: transparent; }
   main {
-    padding: clamp(.75rem, 3vw, 1.5rem);
+    padding: clamp(.75rem, 3vw, 1.45rem);
     background: var(--paper);
     border: 1px solid var(--line);
     border-radius: 1rem;
   }
-  h1 { font: 400 clamp(1.5rem, 4vw, 2rem)/1.1 Georgia, serif; margin: 0; }
+  .lab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .4rem .75rem;
+  }
+  .lab-badge {
+    display: none;
+    align-items: center;
+    padding: .18rem .55rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    font: 600 .75rem/1.3 system-ui, sans-serif;
+    letter-spacing: .02em;
+  }
+  main[data-focused="true"] .lab-badge {
+    display: inline-flex;
+  }
+  main[data-focused="true"] nav#tabs {
+    display: none;
+  }
+  h1 { font: 400 clamp(1.4rem, 4vw, 1.9rem)/1.12 Georgia, serif; margin: 0; }
   p { margin: .35rem 0; color: var(--muted); }
   button, input, select {
     min-height: 2.2rem;
@@ -48,9 +91,10 @@
     background: var(--tile);
     border: 1px solid var(--line);
     border-radius: .45rem;
-    padding: .3rem .45rem;
+    padding: .3rem .5rem;
   }
   button { cursor: pointer; }
+  button:hover { border-color: var(--accent); }
   button[aria-pressed="true"] {
     background: var(--accent);
     color: var(--on);
@@ -72,7 +116,7 @@
   label input[type="checkbox"] { min-height: auto; accent-color: var(--accent); }
   .matrices {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 8rem));
+    grid-template-columns: repeat(2, minmax(0, 8.5rem));
     gap: .75rem;
     margin: .65rem 0 0;
   }
@@ -82,6 +126,19 @@
     gap: .25rem;
     width: min(100%, calc(var(--cols) * 3.1rem));
   }
+  .labeled-matrix {
+    display: grid;
+    grid-template-columns: 1.65rem repeat(var(--cols), minmax(0, 1fr));
+    gap: .25rem;
+    align-items: center;
+    width: min(100%, calc(1.65rem + var(--cols) * 3.1rem));
+    margin: .5rem 0 0;
+  }
+  .axis-tag {
+    text-align: center;
+    font: 600 .75rem/1.2 ui-monospace, Menlo, monospace;
+    color: var(--muted);
+  }
   .cell {
     display: grid;
     place-items: center;
@@ -89,56 +146,122 @@
     background: var(--tile);
     border: 1px solid var(--line);
     border-radius: .35rem;
-    font: 600 .9rem ui-monospace, monospace;
+    font: 600 .9rem ui-monospace, Menlo, monospace;
     padding: .2rem;
+    color: var(--ink);
   }
-  .cell.padding { border-style: dashed; color: var(--muted); }
+  button.cell { width: 100%; }
+  .cell.padding {
+    border-style: dashed;
+    color: var(--muted);
+    background: transparent;
+  }
   .cell.active {
     background: var(--active);
     border-color: var(--accent);
     box-shadow: inset 0 0 0 1px var(--accent);
+    color: var(--ink);
   }
-  .caption { font-size: .8rem; color: var(--muted); }
+  .caption { font-size: .82rem; color: var(--muted); }
   .out {
     margin-top: .65rem;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-    font: .9rem/1.5 ui-monospace, monospace;
+    font: .88rem/1.5 ui-monospace, Menlo, monospace;
     background: var(--tile);
-    padding: .55rem;
+    padding: .55rem .65rem;
     border-radius: .5rem;
     border: 1px solid var(--line);
+    color: var(--ink);
   }
   .error { color: var(--error); }
   .shape-row {
     display: grid;
     grid-template-columns: 1.25rem repeat(var(--rank), minmax(0, 1fr));
-    gap: .2rem;
-    align-items: start;
+    gap: .25rem;
+    align-items: center;
     margin: .25rem 0;
     max-width: 29rem;
   }
   .dim {
-    padding: .3rem .2rem;
+    padding: .3rem .25rem;
     text-align: center;
     overflow-wrap: anywhere;
     background: var(--tile);
     border: 1px solid var(--line);
     border-radius: .35rem;
-    font: 600 .9rem ui-monospace, monospace;
+    font: 600 .9rem ui-monospace, Menlo, monospace;
   }
   .dim.bad { border-color: var(--error); color: var(--error); }
-  .dim.one { background: var(--active); }
+  .dim.one { background: var(--active); border-color: var(--accent); }
   @media (max-width: 360px) {
     nav { font-size: .86rem; }
     .controls { font-size: .9rem; }
   }
 </style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
 </head>
 <body>
-<main>
-  <h1>Tensor reasoning lab</h1>
-  <p>Predict the coordinates, then check the computation.</p>
+<main id="lab-root">
+  <div class="lab-header">
+    <h1 id="lab-title">Tensor reasoning lab</h1>
+    <span class="lab-badge" id="lab-badge"></span>
+  </div>
+  <p id="lab-subtitle">Predict the coordinates, then check the computation.</p>
   <nav aria-label="Choose concept" id="tabs"></nav>
   <section id="panel"></section>
 </main>
@@ -149,12 +272,16 @@ const X = [[[2, 4], [6, 8], [NaN, Infinity]], [[5, 1], [7, 3], [9, 1]]];
 const lengths = [2, 1];
 const shape = [X.length, X[0].length, X[0][0].length];
 const axes = ["batch", "token", "feature"];
+const rootMain = document.querySelector("#lab-root");
+const labTitle = document.querySelector("#lab-title");
+const labBadge = document.querySelector("#lab-badge");
+const labSubtitle = document.querySelector("#lab-subtitle");
 const panel = document.querySelector("#panel");
 
 function element(tag, text = "", className = "") {
   const node = document.createElement(tag);
   node.textContent = text;
-  node.className = className;
+  if (className) node.className = className;
   return node;
 }
 
@@ -177,7 +304,7 @@ function selectControl(label, options, initial, onChange) {
   select.value = initial;
   select.addEventListener("change", () => onChange(select.value));
   wrapper.append(select);
-  return wrapper;
+  return { wrapper, select };
 }
 
 function status() {
@@ -211,13 +338,39 @@ function matrix(rows, columns, createCell) {
   return { grid, cells };
 }
 
-function tensor() {
+function labeledMatrix(rows, columns, createCell) {
+  const grid = element("div", "", "labeled-matrix");
+  const cells = [];
+  grid.style.setProperty("--cols", columns);
+  grid.append(element("div", "", "axis-tag"));
+  for (let j = 0; j < columns; j++) {
+    grid.append(element("div", `c${j}`, "axis-tag"));
+  }
+  for (let i = 0; i < rows; i++) {
+    grid.append(element("div", `r${i}`, "axis-tag"));
+    for (let j = 0; j < columns; j++) {
+      const cell = createCell(i, j);
+      cell.classList.add("cell");
+      cells.push({ cell, i, j });
+      grid.append(cell);
+    }
+  }
+  return { grid, cells };
+}
+
+function tensor(onSelect) {
   const grid = element("div", "", "matrices");
   const cells = [];
   X.forEach((batch, b) => {
     const group = element("div");
     const view = matrix(shape[1], shape[2], (t, d) => {
-      const cell = element("div", numberText(batch[t][d]));
+      const text = numberText(batch[t][d]);
+      const cell = onSelect
+        ? button(text, () => onSelect([b, t, d]))
+        : element("div", text);
+      if (onSelect) {
+        cell.setAttribute("aria-label", `X[${b}, ${t}, ${d}] = ${text}`);
+      }
       cell.classList.toggle("padding", t >= lengths[b]);
       return cell;
     });
@@ -228,7 +381,13 @@ function tensor() {
   return {
     grid,
     highlight(isActive) {
-      for (const { cell, coords } of cells) cell.classList.toggle("active", isActive(coords));
+      for (const { cell, coords } of cells) {
+        const active = isActive(coords);
+        cell.classList.toggle("active", active);
+        if (cell.tagName === "BUTTON") {
+          cell.setAttribute("aria-pressed", String(active));
+        }
+      }
     },
   };
 }
@@ -236,28 +395,45 @@ function tensor() {
 function coordinatePanel() {
   const coords = [0, 1, 0];
   const controls = element("div", "", "controls");
-  const input = tensor();
+  const selects = [];
   const output = status();
 
   function update() {
     input.highlight(candidate => sameCoordinates(candidate, coords));
+    selects.forEach((select, index) => {
+      select.value = String(coords[index]);
+    });
     const [b, t, d] = coords;
     const kind = t < lengths[b] ? "Valid token" : "Padding";
     output.textContent = `X[${coords.join(", ")}] = ${numberText(X[b][t][d])}\n${kind} · shape (${shape.join(", ")})`;
   }
 
+  const input = tensor(nextCoords => {
+    coords[0] = nextCoords[0];
+    coords[1] = nextCoords[1];
+    coords[2] = nextCoords[2];
+    update();
+  });
+
   axes.forEach((axis, index) => {
     const options = Array.from({ length: shape[index] }, (_, n) => [n, n]);
-    controls.append(selectControl(axis, options, coords[index], value => {
+    const ctrl = selectControl(axis, options, coords[index], value => {
       coords[index] = Number(value);
       update();
-    }));
+    });
+    selects.push(ctrl.select);
+    controls.append(ctrl.wrapper);
   });
-  panel.append(controls, element("p", "Rows are token slots. Columns are features. Dashed cells are padding.", "caption"), input.grid, output);
+  panel.append(
+    controls,
+    element("p", "Click any cell or change an axis coordinate. Rows are token slots, columns are features, dashed cells are padding.", "caption"),
+    input.grid,
+    output
+  );
   update();
 }
 
-function reductionPanel() {
+function reductionPanel({ focused = false } = {}) {
   let axis = 1;
   let selected = [0, 0];
   let surviving;
@@ -271,7 +447,7 @@ function reductionPanel() {
   keep.type = "checkbox";
   const validOnly = element("input");
   validOnly.type = "checkbox";
-  validOnly.checked = true;
+  validOnly.checked = !focused;
   const keepLabel = element("label");
   const validLabel = element("label");
   keepLabel.append(keep, "keepdims");
@@ -328,39 +504,76 @@ function reductionPanel() {
     update();
   }
 
-  controls.append(selectControl("Axis", axes.map((label, i) => [i, `${i} · ${label}`]), axis, value => {
+  const axisCtrl = selectControl("Axis", axes.map((label, i) => [i, `${i} · ${label}`]), axis, value => {
     axis = Number(value);
     updateAxis();
-  }), keepLabel, validLabel);
+  });
+  controls.append(axisCtrl.wrapper, keepLabel, validLabel);
   keep.addEventListener("change", update);
   validOnly.addEventListener("change", update);
-  panel.append(controls, element("p", "Choose an output to trace the input values it sums."), choices, output, input.grid);
+  panel.append(controls, element("p", "Choose an output cell to trace the input values it sums.", "caption"), choices, output, input.grid);
   updateAxis();
 }
 
 function indexingPanel() {
   const controls = element("div", "", "controls");
   const output = status();
-  const view = matrix(3, 4, (i, j) => element("div", String(i * 4 + j)));
-  const paired = button("Paired", () => update(true));
-  const cartesian = button("Cartesian", () => update(false));
+  const view = labeledMatrix(3, 4, (i, j) => element("div", String(i * 4 + j)));
 
-  function update(isPaired) {
-    paired.setAttribute("aria-pressed", String(isPaired));
-    cartesian.setAttribute("aria-pressed", String(!isPaired));
-    for (const { cell, i, j } of view.cells) {
-      const highlight = isPaired ? (i === 0 && j === 1) || (i === 2 && j === 3)
-        : (i === 0 || i === 2) && (j === 1 || j === 3);
-      cell.classList.toggle("active", highlight);
+  const variants = {
+    paired: {
+      label: "Paired",
+      match: (i, j) => (i === 0 && j === 1) || (i === 2 && j === 3),
+      text: [
+        "A[rows, cols] → [1, 11]",
+        "Shape (2,) · 2 cells: (0, 1) and (2, 3)",
+        "Matching 1D index arrays pair element-by-element: k → A[rows[k], cols[k]]."
+      ].join("\n"),
+    },
+    sliced: {
+      label: "Sliced (:)",
+      match: (_i, j) => j === 1 || j === 3,
+      text: [
+        "A[:, cols] → [[1, 3], [5, 7], [9, 11]]",
+        "Shape (3, 2) · 6 cells: ALL 3 rows (r0, r1, r2) × columns [1, 3]",
+        "The slice ':' keeps every row — notice row 1 (5, 7) is included here."
+      ].join("\n"),
+    },
+    cartesian: {
+      label: "Cartesian",
+      match: (i, j) => (i === 0 || i === 2) && (j === 1 || j === 3),
+      text: [
+        "A[rows[:, None], cols[None, :]]  # or A[np.ix_(rows, cols)]",
+        "→ [[1, 3], [9, 11]] · Shape (2, 2) · 4 cells: (0,1), (0,3), (2,1), (2,3)",
+        "Orthogonal shapes (2, 1) and (1, 2) broadcast into a 2×2 grid — row 1 is skipped."
+      ].join("\n"),
+    },
+  };
+
+  const modeButtons = Object.entries(variants).map(([key, spec]) => [
+    key,
+    button(spec.label, () => update(key)),
+  ]);
+
+  function update(activeKey) {
+    const spec = variants[activeKey];
+    for (const [key, btn] of modeButtons) {
+      btn.setAttribute("aria-pressed", String(key === activeKey));
     }
-    output.textContent = isPaired
-      ? "A[rows, cols] → [1, 11]\n(2,) · reads (0, 1) and (2, 3)"
-      : "A[rows[:, None], cols[None, :]] → [[1, 3], [9, 11]]\n(2, 2) · reads (0, 1), (0, 3), (2, 1), and (2, 3)";
+    for (const { cell, i, j } of view.cells) {
+      cell.classList.toggle("active", spec.match(i, j));
+    }
+    output.textContent = spec.text;
   }
 
-  controls.append(paired, cartesian);
-  panel.append(controls, element("p", "rows = [0, 2] · cols = [1, 3]"), view.grid, output);
-  update(true);
+  controls.append(...modeButtons.map(([, btn]) => btn));
+  panel.append(
+    controls,
+    element("p", "A.shape = (3, 4) · rows = [0, 2] (skips row 1) · cols = [1, 3]", "caption"),
+    view.grid,
+    output
+  );
+  update("paired");
 }
 
 function broadcastingPanel() {
@@ -411,12 +624,16 @@ function broadcastingPanel() {
       const row = element("div", "", "shape-row");
       row.style.setProperty("--rank", Math.max(rank, 1));
       row.append(element("strong", name));
-      dimensions.forEach((value, i) => {
-        const cell = element("span", String(value), "dim");
-        cell.classList.toggle("bad", !compatible[i]);
-        cell.classList.toggle("one", value === 1);
-        row.append(cell);
-      });
+      if (rank === 0) {
+        row.append(element("span", "scalar ()", "dim"));
+      } else {
+        dimensions.forEach((value, i) => {
+          const cell = element("span", String(value), "dim");
+          cell.classList.toggle("bad", !compatible[i]);
+          cell.classList.toggle("one", value === 1);
+          row.append(cell);
+        });
+      }
       alignment.append(row);
     }
     if (compatible.every(Boolean)) {
@@ -476,37 +693,117 @@ function memoryPanel() {
 
   const options = [["original", "Original"], ["transpose", "Transpose"], ["slice", "Every second column"], ["reshape", "Reshape (3, 2)"]];
   const controls = element("div", "", "controls");
-  controls.append(selectControl("View", options, layout, value => {
+  const viewCtrl = selectControl("View", options, layout, value => {
     layout = value;
     updateLayout();
-  }));
-  panel.append(controls, element("p", "Select a logical coordinate."), choices,
-    element("p", "Underlying int32 buffer (unchanged)"), buffer.grid, output);
+  });
+  controls.append(viewCtrl.wrapper);
+  panel.append(
+    controls,
+    element("p", "Select a logical coordinate.", "caption"),
+    choices,
+    element("p", "Underlying int32 buffer (unchanged)", "caption"),
+    buffer.grid,
+    output
+  );
   updateLayout();
 }
 
 const modes = [
-  ["coordinate", "Coordinates", coordinatePanel],
-  ["reduce", "Reduction", reductionPanel],
-  ["index", "Indexing", indexingPanel],
-  ["broadcast", "Broadcast", broadcastingPanel],
-  ["memory", "Strides", memoryPanel],
+  [
+    "coords",
+    "Coordinates",
+    "Tensor coordinates lab",
+    "Change one coordinate at a time to see which value in the (2, 3, 2) tensor it reads.",
+    coordinatePanel,
+  ],
+  [
+    "broadcast",
+    "Broadcast",
+    "Broadcast shape lab",
+    "Align two shapes from the right to see which singleton axes stretch and where dimensions conflict.",
+    broadcastingPanel,
+  ],
+  [
+    "reduce",
+    "Reduction",
+    "Reduction & axis lab",
+    "Select an output cell to trace every input coordinate summed along the collapsed axis.",
+    reductionPanel,
+  ],
+  [
+    "index",
+    "Indexing",
+    "Fancy indexing lab",
+    "Compare paired gather, full-row slicing, and Cartesian grid indexing on the same (3, 4) matrix.",
+    indexingPanel,
+  ],
+  [
+    "strides",
+    "Strides",
+    "Strides & memory layout lab",
+    "Pick a logical coordinate to see how byte strides address the unchanged 1D buffer.",
+    memoryPanel,
+  ],
 ];
-let current;
-const tabs = modes.map(([key, label]) => [key, button(label, () => showMode(key))]);
+
+const modeAliases = {
+  coords: "coords",
+  coordinate: "coords",
+  broadcast: "broadcast",
+  reduce: "reduce",
+  reduction: "reduce",
+  index: "index",
+  indexing: "index",
+  strides: "strides",
+  memory: "strides",
+};
+
+let currentKey = null;
+let currentFocused = null;
+const tabs = modes.map(([key, label]) => [key, button(label, () => renderMode(key, false))]);
 document.querySelector("#tabs").append(...tabs.map(([, item]) => item));
 
-function showMode(key) {
-  const [mode, , setup] = modes.find(([candidate]) => candidate === key) ?? modes[0];
-  if (mode === current) return;
-  current = mode;
-  for (const [candidate, item] of tabs) item.setAttribute("aria-pressed", String(candidate === mode));
-  panel.replaceChildren();
-  setup();
+function parseHash(rawHash) {
+  const cleaned = rawHash.replace(/^#/, "").trim().toLowerCase();
+  const focused = cleaned.endsWith("-only");
+  const base = focused ? cleaned.slice(0, -5) : cleaned;
+  const key = modeAliases[base] ?? "coords";
+  return { key, focused };
 }
 
-window.addEventListener("hashchange", () => showMode(location.hash.slice(1)));
-showMode(location.hash.slice(1));
+function renderMode(key, focused) {
+  const [mode, label, focusedTitle, focusedSubtitle, setup] =
+    modes.find(([candidate]) => candidate === key) ?? modes[0];
+  if (mode === currentKey && focused === currentFocused) return;
+  currentKey = mode;
+  currentFocused = focused;
+
+  rootMain.dataset.focused = String(focused);
+  if (focused) {
+    labTitle.textContent = focusedTitle;
+    labBadge.textContent = `Focused lab · ${label}`;
+    labSubtitle.textContent = focusedSubtitle;
+  } else {
+    labTitle.textContent = "Tensor reasoning lab";
+    labBadge.textContent = "";
+    labSubtitle.textContent = "Predict the coordinates, then check the computation.";
+  }
+
+  for (const [candidate, item] of tabs) {
+    item.setAttribute("aria-pressed", String(candidate === mode));
+  }
+  panel.replaceChildren();
+  setup({ focused });
+}
+
+function applyHash() {
+  const { key, focused } = parseHash(location.hash);
+  renderMode(key, focused);
+}
+
+window.addEventListener("hashchange", applyHash);
+applyHash();
 </script>
 </body>
 </html>

@@ -2,7 +2,7 @@
   display: none;
 }
 
-.markdown-rendered img[src$="broadcasting.svg"] {
+.markdown-rendered img:is([src$="broadcasting.svg"], [src$="mask-operations.svg"]) {
   display: block;
   max-width: 100%;
   height: auto;
@@ -14,10 +14,19 @@
   letter-spacing: -0.035em;
 }
 
-.markdown-rendered p:has(> a.internal-link[href$="broadcasting-explorer.htm"]) {
+.markdown-rendered p:has(> a.internal-link[href*="broadcasting-explorer.htm"]),
+.markdown-rendered p:has(> a.internal-link[href*="mask-explorer.htm"]),
+.markdown-rendered p:has(> a.internal-link[href*="tensor-lab.htm"]) {
   display: none;
 }
 
-.markdown-rendered p:has(> a.internal-link[href$="mask-explorer.htm"]) {
-  display: none;
+.markdown-rendered .lesson-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--background-modifier-border);
 }

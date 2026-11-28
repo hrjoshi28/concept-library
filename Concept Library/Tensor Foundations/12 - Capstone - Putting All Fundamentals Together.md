@@ -1,0 +1,248 @@
+---
+title: "12. Capstone — Putting All Fundamentals Together"
+aliases:
+  - Capstone — Putting All Fundamentals Together
+  - NumPy Capstone
+topic: Tensor Foundations
+status: Ready
+tags:
+  - numpy
+  - tensors
+  - capstone
+description: Compose broadcasting, masking, reductions, fancy gathering, and contractions into production-safe ML routines and verify mastery across all 12 chapters.
+publish: true
+---
+
+> [!abstract] Central idea
+> Complex ML and scientific array routines are never magic incantations — they are compositions of the exact same 6 primitives: **name axes → align/broadcast → mask → reduce → gather/scatter → contract**, verified for dtype, edge cases, and memory.
+>
+> **You will be able to:** build numerically stable softmax and cross-entropy loss, compute fast pairwise distances and nearest neighbors, write a dtype-safe and edge-case-proof `masked_sequence_pool`, and diagnose new NumPy problems from first principles.
+
+## Why this matters
+
+Every chapter from 01 through 11 introduced one clean mechanism. Real scientific and deep-learning code rarely uses just one at a time — it snaps four or five together in ten lines. Below we build three canonical production routines step by step, tracing every shape, dtype, and edge case back to the chapters where you earned them.
+
+## Capstone 1: Numerically stable softmax and cross-entropy loss
+
+**Goal:** Given raw class logits of shape `(B, C)` (`B` examples, `C` classes) and integer ground-truth labels `targets` of shape `(B,)`, compute class probabilities and mean cross-entropy loss.
+
+**Why naive `np.exp(logits)` breaks (Ch 04):** Large logits overflow `float64` immediately (`np.exp(1000.)` is `inf`, so `inf / inf` becomes `nan`). Shifting every row by its own maximum (`logits - logits.max(axis=-1, keepdims=True)`) leaves the mathematical softmax **identical** while guaranteeing every exponent is $\le 0$:
+
+```python
+import numpy as np
+
+# Why naive exp fails:
+huge = np.array([1000., 1001., 1002.])
+# np.exp(huge) -> [inf, inf, inf] -> inf / inf = nan!
+
+def softmax_cross_entropy(logits, targets):
+    # Ch 07 + Ch 06: max per example with keepdims=True -> (B, 1) broadcasts to (B, C)
+    shifted = logits - logits.max(axis=-1, keepdims=True)          # (B, C)
+    exp_s = np.exp(shifted)                                        # (B, C) in (0, 1]
+    sum_exp = exp_s.sum(axis=-1, keepdims=True)                    # (B, 1)
+    probs = exp_s / sum_exp                                        # (B, C)
+
+    # Ch 04: log-softmax directly avoids log(0) underflow on tiny probabilities
+    log_probs = shifted - np.log(sum_exp)                          # (B, C)
+
+    # Ch 09: paired fancy gather picks each example's true class log-probability
+    B = logits.shape[0]
+    loss = -log_probs[np.arange(B), targets].mean()                # ()
+    return probs, loss
+
+logits = np.array([[1000., 1001., 1002.],
+                   [   2.,    0.,   -1.]])
+targets = np.array([2, 0])
+
+probs, loss = softmax_cross_entropy(logits, targets)
+print("probs:\n", np.round(probs, 4))
+# [[0.09   0.2447 0.6652]
+#  [0.8438 0.1142 0.042 ]]
+print("row sums:", probs.sum(axis=-1))                             # [1. 1.]
+print("loss    :", round(float(loss), 4))                          # 0.2887
+```
+
+Trace the shape pipeline: `(B, C)` $\xrightarrow{\text{max, keepdims}}$ `(B, 1)` $\xrightarrow{\text{broadcast subtract}}$ `(B, C)` $\xrightarrow{\text{paired gather}}$ `(B,)` $\xrightarrow{\text{mean}}$ `()`.
+
+## Capstone 2: Fast pairwise Euclidean distances and nearest neighbors
+
+**Goal:** Given `N` query vectors `A` `(N, D)` and `M` database vectors `B` `(M, D)`, find the Euclidean distance matrix `(N, M)` and each query's nearest database index `(N,)`.
+
+**Chapters composed:** Ch 02 (`float64` casting so integer inputs cannot overflow), Ch 10 (`a2 + b2 - 2*(A @ B.T)` avoiding the Ch 06 `O(N·M·D)` temporary), Ch 04 (`np.maximum(..., 0.0)` + `np.sqrt`), and Ch 07 (`argmin(axis=1)`):
+
+```python
+import numpy as np
+
+def pairwise_distances(A, B):
+    A = np.asarray(A, dtype=np.float64)                            # (N, D)
+    B = np.asarray(B, dtype=np.float64)                            # (M, D)
+    a2 = (A ** 2).sum(axis=1, keepdims=True)                       # (N, 1)
+    b2 = (B ** 2).sum(axis=1, keepdims=True).T                     # (1, M)
+    sq_dist = np.maximum(a2 + b2 - 2.0 * (A @ B.T), 0.0)           # (N, M)
+    return np.sqrt(sq_dist)
+
+def nearest_neighbors(queries, database):
+    D_mat = pairwise_distances(queries, database)                  # (N, M)
+    return D_mat.argmin(axis=1), D_mat.min(axis=1)                 # (N,), (N,)
+
+queries  = np.array([[0., 0.], [5., 5.], [1., 2.]])                # (3, 2)
+database = np.array([[1., 0.], [4., 6.], [1., 2.], [10., 10.]])    # (4, 2)
+
+D_fast  = pairwise_distances(queries, database)
+D_naive = np.sqrt(((queries[:, None, :] - database[None, :, :]) ** 2).sum(axis=-1))
+nn_idx, nn_dist = nearest_neighbors(queries, database)
+
+print("matches naive:", np.allclose(D_fast, D_naive))              # True
+print("nearest idx  :", nn_idx)                                    # [0 1 2]
+print("nearest dist :", np.round(nn_dist, 4))                      # [1.     1.4142 0.    ]
+```
+
+## Capstone 3: Production-safe `masked_sequence_pool(X, lengths)`
+
+Now we return to the problem that thread-linked Chapters 03, 06, 07, 08, and 09: given a `(B, T, D)` floating-point batch with variable `lengths` in `[0, T]` and arbitrary `NaN`/`inf` padding, return `(mean_pooled, last_valid)`, both of shape `(B, D)` and **matching `X.dtype`**.
+
+```python
+import numpy as np
+
+def masked_sequence_pool(X, lengths):
+    B, T, D = X.shape
+    # Ch 06: broadcast (1, T) < (B, 1) -> (B, T) token validity mask
+    valid = np.arange(T)[None, :] < lengths[:, None]
+
+    # Ch 08: masked reduction excludes NaN/inf padding while keeping valid NaNs
+    summed = X.sum(axis=1, where=valid[..., None])                 # (B, D)
+
+    # Ch 02 + Ch 08: cast integer denominator to X.dtype so float32 stays float32!
+    denom = np.maximum(lengths, 1)[:, None].astype(X.dtype)        # (B, 1)
+    mean_pooled = summed / denom                                   # (B, D)
+
+    # Ch 09: filter valid rows BEFORE gathering so empty sequences & T==0 never fail
+    rows = np.flatnonzero(lengths > 0)
+    last_valid = np.zeros((B, D), dtype=X.dtype)
+    last_valid[rows] = X[rows, lengths[rows] - 1]
+    return mean_pooled, last_valid
+
+# Verify across float64, float32, empty sequences, and T == 0:
+X_base = np.array([
+    [[2., 4.], [6., 8.], [np.nan, np.inf]],
+    [[5., 1.], [7., 3.], [9., 1.]],
+])
+
+for dtype in (np.float64, np.float32):
+    X = X_base.astype(dtype)
+
+    # 1. Standard variable-length batch
+    mean_p, last_v = masked_sequence_pool(X, np.array([2, 1]))
+    assert mean_p.dtype == last_v.dtype == dtype
+    assert np.allclose(mean_p, [[4., 6.], [5., 1.]])
+    assert np.allclose(last_v, [[6., 8.], [5., 1.]])
+
+    # 2. Empty sequence (lengths = [0, 1]) -> row 0 returns zeros cleanly
+    mean_0, last_0 = masked_sequence_pool(X, np.array([0, 1]))
+    assert mean_0.dtype == last_0.dtype == dtype
+    assert np.allclose(mean_0, [[0., 0.], [5., 1.]])
+    assert np.allclose(last_0, [[0., 0.], [5., 1.]])
+
+    # 3. Zero token slots (T == 0) -> no IndexError, exact shape & dtype
+    X_t0 = np.empty((2, 0, 2), dtype=dtype)
+    mean_t0, last_t0 = masked_sequence_pool(X_t0, np.array([0, 0]))
+    assert mean_t0.shape == last_t0.shape == (2, 2)
+    assert mean_t0.dtype == last_t0.dtype == dtype
+    assert np.all(mean_t0 == 0) and np.all(last_t0 == 0)
+
+print("All dtype & edge-case checks passed!")
+```
+
+Notice the subtle Chapter 02 precision trap we prevented: in NumPy 2.x, dividing a `float32` array by an `int64` array (`summed / np.maximum(lengths, 1)[:, None]`) promotes `mean_pooled` to `float64`, while `last_valid` stays `float32`. Explicitly casting `denom` with `.astype(X.dtype)` keeps both outputs consistent with `X.dtype`.
+
+## Explore all five mental models together
+
+The full 5-tab tensor lab is now unlocked — switch freely across **Coordinates**, **Broadcast**, **Reduction**, **Indexing**, and **Strides** to test any mental model before writing code:
+
+<iframe class="note-explorer tensor-lab" title="Full tensor reasoning lab" src="../Media/NumPy/tensor-lab.htm" loading="lazy" sandbox="allow-scripts allow-same-origin"></iframe>
+
+[Open the full tensor lab](../Media/NumPy/tensor-lab.htm)
+
+## One-page mental model cheat sheet
+
+| Question | NumPy Pattern | View or Copy? | Chapter |
+| --- | --- | --- | --- |
+| Inspect geometry & byte size | `.ndim`, `.shape`, `.size`, `.dtype`, `.nbytes` | Metadata | [Ch 01](01%20-%20Why%20NumPy%20and%20the%20ndarray.md), [Ch 02](02%20-%20Creating%20Arrays%20and%20Data%20Types.md) |
+| Allocate arrays & reproducible RNG | `zeros`, `arange`, `linspace`, `default_rng(42)` | New array | [Ch 02](02%20-%20Creating%20Arrays%20and%20Data%20Types.md) |
+| Select slices / drop vs keep axis | `X[0]` vs `X[0:1]`, `X[..., 0]`, `.copy()` | **View** (`.copy()` copies) | [Ch 03](03%20-%20Indexing,%20Slicing,%20and%20Views%20vs%20Copies.md) |
+| Transform cells & check `NaN`/`inf` | `+`, `*`, `&`, `\|`, `~`, `np.exp`, `np.isfinite` | New array | [Ch 04](04%20-%20Element-Wise%20Operations%20and%20Ufuncs.md) |
+| Re-chunk, add singletons, swap axes | `reshape`, `a[:, None]`, `swapaxes`, `concatenate`/`stack` | View (except copy cases & concat) | [Ch 05](05%20-%20Reshaping,%20Axes,%20and%20Combining%20Arrays.md) |
+| Align different ranks without tiling | `values[None, :] + offsets[:, None]` | Output allocated; inputs zero-copy | [Ch 06](06%20-%20Broadcasting.md) |
+| Collapse axes & align back | `sum`/`mean`/`max(axis=..., keepdims=True, initial=...)` | New array | [Ch 07](07%20-%20Reductions,%20Axis,%20and%20Keepdims.md) |
+| Extract, replace, or reduce valid items | `X[valid]`, `np.where(m, X, 0)`, `sum(..., where=m)` | Copy / New array | [Ch 08](08%20-%20Boolean%20Masking,%20np.where,%20and%20Safe%20Computation.md) |
+| Gather pairs/grids & scatter-add | `A[rows, cols]`, `A[np.ix_(r, c)]`, `np.add.at`, `bincount` | **Copy** on read; in-place scatter | [Ch 09](09%20-%20Fancy%20Indexing,%20Gathering,%20and%20Scattering.md) |
+| Contract axes & solve linear systems | `@`, `np.einsum`, `np.linalg.norm`, `np.linalg.solve` | New array | [Ch 10](10%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md) |
+| Reason about physical RAM & sharing | `.strides`, `flags['C_CONTIGUOUS']`, `np.shares_memory` | Metadata | [Ch 11](11%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) |
+
+## Mastery self-test
+
+Solve all four challenges on paper or in a blank script **before** revealing the answers.
+
+> [!question] Challenge 1 — Masked max pooling (edge cases + dtype)
+> Implement `masked_max_pool(X, lengths)` for floating-point `X` of shape `(B, T, D)` where valid features may be **all negative**, padding may contain `NaN`/`inf`, empty sequences (`lengths[b] == 0`) must return `0`, and the output dtype must equal `X.dtype`.
+
+> [!example]- Reveal answer
+> ```python
+> def masked_max_pool(X, lengths):
+>     valid = np.arange(X.shape[1])[None, :] < lengths[:, None]
+>     pooled = np.max(X, axis=1, where=valid[..., None], initial=-np.inf)
+>     zero = X.dtype.type(0)
+>     return np.where(lengths[:, None] > 0, pooled, zero)
+> ```
+> **Why:** The reduction identity for `max` is `-np.inf`, not `0`, because valid features can all be negative (and `T == 0` or empty rows would otherwise raise `ValueError`). Wrapping `0` as `X.dtype.type(0)` preserves `float32` while replacing only empty rows with zero — valid `NaN`s still propagate.
+
+> [!question] Challenge 2 — Batched cosine similarity
+> Given `Q` of shape `(B, T, D)` and `K` of shape `(B, S, D)`, compute the `(B, T, S)` matrix of pairwise cosine similarities $\frac{Q_{b,t} \cdot K_{b,s}}{\|Q_{b,t}\|_2 \|K_{b,s}\|_2}$ safely (handling potential zero-norm vectors with `eps = 1e-12`).
+
+> [!example]- Reveal answer
+> ```python
+> def batched_cosine_sim(Q, K, eps=1e-12):
+>     q_norm = np.maximum(np.linalg.norm(Q, axis=-1, keepdims=True), eps)  # (B, T, 1)
+>     k_norm = np.maximum(np.linalg.norm(K, axis=-1, keepdims=True), eps)  # (B, S, 1)
+>     return (Q / q_norm) @ (K / k_norm).swapaxes(-1, -2)                  # (B, T, S)
+>     # equivalent: np.einsum('btd,bsd->bts', Q / q_norm, K / k_norm)
+> ```
+> **Why:** `keepdims=True` makes each norm broadcast directly along `D`, `np.maximum(..., eps)` prevents `0 / 0 = NaN`, and `.swapaxes(-1, -2)` (not `.T`) keeps the batch axis in position 0.
+
+> [!question] Challenge 3 — Duplicate-index weighted binning
+> Given `bin_ids = np.array([2, 0, 2, 2, 1])` and `weights = np.array([1.5, 4.0, 2.5, 1.0, 3.0])` across `4` bins (`0..3`), compute the **weighted mean** in each bin (returning `0.0` for empty bins like bin `3`).
+
+> [!example]- Reveal answer
+> ```python
+> bin_ids = np.array([2, 0, 2, 2, 1])
+> weights = np.array([1.5, 4.0, 2.5, 1.0, 3.0])
+>
+> sums = np.bincount(bin_ids, weights=weights, minlength=4)   # [4. , 3. , 5. , 0. ]
+> counts = np.bincount(bin_ids, minlength=4)                  # [1, 1, 3, 0]
+> means = sums / np.maximum(counts, 1)                        # [4.    , 3.    , 1.6667, 0.    ]
+> ```
+> **Why:** `np.bincount` handles repeated bin IDs safely without losing updates (unlike `sums[bin_ids] += weights`), `minlength=4` guarantees empty bin `3` exists, and `np.maximum(counts, 1)` avoids `0 / 0 = NaN`.
+
+> [!question] Challenge 4 — Stride and memory-sharing prediction
+> Let `a = np.arange(12, dtype=np.float64).reshape(3, 4)` (`itemsize == 8`) and `v = a[::-1, ::2]`. Without running Python, predict:
+> 1. `v.shape` and `v.strides`
+> 2. The value of `v[1, 1]`
+> 3. `np.shares_memory(a, v)` and `np.shares_memory(a, v.reshape(6))`
+
+> [!example]- Reveal answer
+> 1. `a.strides` is `(32, 8)`. Reversing axis 0 negates `32 → -32`; stepping axis 1 by 2 doubles `8 → 16`. So `v.shape == (3, 2)` and `v.strides == (-32, 16)`.
+> 2. Row `1` of `v` is original row `1` (`[4., 5., 6., 7.]`), and column `1` of `v` is original column `2` → `v[1, 1] == 6.0`.
+> 3. `np.shares_memory(a, v)` is `True` (basic slice is a view), while `np.shares_memory(a, v.reshape(6))` is `False` (walking `v` in C-order visits offsets with non-uniform jumps `+16, -48, +16, -48, +16`, which cannot be represented by one 1D stride, so `reshape` must copy).
+
+**Spaced recall:** Close the notes and rebuild the 6-primitive workflow from memory today. Tomorrow, code `masked_max_pool` and `softmax_cross_entropy` from a blank file without looking; one week later, derive a new routine — such as masked attention (`scores` masked with `-np.inf` before softmax) — purely by naming axes first.
+
+## Key takeaways
+
+> [!summary] Mental model capsule
+> - Every NumPy routine starts the same way: **name the axes → write the target output coordinate → trace one cell**.
+> - Choose operations by output geometry: **broadcast** to align, **mask** (`extract` / `where` / `where=`) to control participation, **reduce** (`keepdims=True`) to collapse, **gather/scatter** (`flatnonzero`, `add.at`) for irregular indices, and **contract** (`@`, `einsum`) to fuse multiply-and-sum.
+> - Always test four invariants on production array code: **unequal axis sizes**, **dtype preservation** (`float32` vs `float64`), **empty/padding edge cases** (`lengths == 0`, `T == 0`, `NaN`/`inf`), and **peak intermediate memory**.
+
+---
+
+[← Previous: 11. Under the Hood — Strides and Memory Layout](11%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) · [↑ Course Roadmap](index.md)

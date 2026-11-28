@@ -63,7 +63,7 @@ plugins:
   - source: "@quartz-community/note-properties"
     enabled: false
   - source: "@quartz-community/breadcrumbs"
-    enabled: false
+    enabled: true
   - source: "@quartz-community/footer"
     options:
       links: {}

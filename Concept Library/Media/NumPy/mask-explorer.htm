@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NumPy token mask explorer</title>
@@ -16,8 +17,23 @@
     --selected: #d3ece2;
     font: 16px/1.4 system-ui, sans-serif;
   }
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --card: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --accent: #a7e1cf;
+    --accent-text: #132b25;
+    --selected: #2d5148;
+  }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
       --paper: #192725;
       --card: #233331;
       --ink: #e7f2ec;
@@ -29,7 +45,7 @@
     }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; }
+  body { margin: 0; background: transparent; color: var(--ink); }
   main {
     padding: clamp(.9rem, 4vw, 1.65rem);
     background: var(--paper);
@@ -59,6 +75,7 @@
   }
   select { min-height: 2rem; }
   button { padding: .42rem .58rem; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
   button[aria-pressed="true"] {
     background: var(--accent);
     color: var(--accent-text);
@@ -70,12 +87,14 @@
     display: grid;
     place-content: center;
     text-align: center;
+    background: var(--card);
+    color: var(--ink);
     border: 1px solid var(--line);
     border-radius: .5rem;
     font: 600 clamp(.72rem, 3vw, .95rem) ui-monospace, Menlo, monospace;
   }
-  .token[data-valid="true"] { background: var(--selected); border-color: var(--accent); }
-  .token[data-valid="false"] { color: var(--muted); border-style: dashed; }
+  .token[data-valid="true"] { background: var(--selected); border-color: var(--accent); color: var(--ink); }
+  .token[data-valid="false"] { background: transparent; color: var(--muted); border-style: dashed; }
   .token small { font: .69rem/1.2 system-ui, sans-serif; }
   .modes { display: flex; flex-wrap: wrap; gap: .3rem; font-size: .85rem; }
   .results { margin-top: .75rem; }
@@ -90,6 +109,63 @@
   }
   #explanation { font-size: .85rem; }
 </style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
 <main>
   <h1>One mask, three results</h1>
   <p>Set the valid length of each sequence. Predict which axes will survive before changing the operation.</p>
@@ -184,4 +260,5 @@
   }));
   render();
 </script>
+</body>
 </html>

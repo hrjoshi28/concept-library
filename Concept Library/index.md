@@ -6,17 +6,20 @@ description: Visual guides to tensors, mathematics, and language models.
 publish: true
 ---
 
-A place to build and revisit mental models in mathematics and machine learning. Each guide starts with a question you can answer, works through a small example, and ends with something to try on your own.
+A place to build and revisit mental models in mathematics and machine learning. Each guide starts with a concrete question, builds one mental model at a time, and ends with self-contained exercises to test your recall.
 
 ## Tensor foundations
 
-[**NumPy — The Grammar of Tensors**](Tensor%20Foundations/NumPy%20Fundamentals.md)
+[**NumPy Foundations — 12-Chapter Sequential Track**](Tensor%20Foundations/index.md)
 
-Learn to predict shapes, trace coordinates, and combine masks, reductions, and indexing in a working example.
+Build NumPy from first principles — one concept at a time, with zero skipped prerequisites, runnable NumPy 2.x examples, and interactive visual labs. [Start at Chapter 01 →](Tensor%20Foundations/01%20-%20Why%20NumPy%20and%20the%20ndarray.md)
 
-[**NumPy broadcasting**](Tensor%20Foundations/NumPy%20Broadcasting.md)
-
-Predict the shape of an array operation and trace any output cell back to its inputs.
+| Stage | Chapters | What you internalize |
+| --- | --- | --- |
+| **I. Building Blocks** | 01–04 | Contiguous `ndarray` memory, constructors & `dtype`s, slicing & live views, element-wise ufuncs & `NaN`/`inf` |
+| **II. Geometry & Alignment** | 05–07 | `reshape` vs `.T` & axes, broadcasting by coordinate reuse, reductions & `keepdims=True` |
+| **III. Selection & Contraction** | 08–10 | Boolean masking & `np.where`, fancy gather/scatter, linear algebra & `np.einsum` |
+| **IV. Mastery & Synthesis** | 11–12 | Byte strides & memory layout, plus three full ML/scientific capstones & cheat sheet |
 
 ## Coding prep
 

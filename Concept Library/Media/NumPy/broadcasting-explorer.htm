@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Broadcasting explorer</title>
@@ -16,9 +17,23 @@
     --selected-text: #fffdf7;
     font-family: system-ui, sans-serif;
   }
-
+  :root[data-theme="light"] {
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --text: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #a7e1cf;
+    --selected-text: #132b25;
+  }
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
       --paper: #192725;
       --tile: #233331;
       --text: #e7f2ec;
@@ -31,7 +46,7 @@
   }
 
   * { box-sizing: border-box; }
-  body { margin: 0; }
+  body { margin: 0; background: transparent; color: var(--text); }
   main {
     max-width: 52rem;
     margin: auto;
@@ -101,11 +116,71 @@
     color: var(--accent);
     font: 650 .875rem system-ui, sans-serif;
   }
+  #play:hover {
+    background: var(--active);
+  }
   #equation {
     color: var(--text);
     font: 600 clamp(.8rem, 3.5vw, 1rem) ui-monospace, Menlo, monospace;
   }
 </style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
 <main>
   <h1>Trace an output cell</h1>
   <p>Select a sum to highlight the value and offset it reads.</p>
@@ -184,4 +259,5 @@
     advance();
   });
 </script>
+</body>
 </html>

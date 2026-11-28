@@ -1,3 +1,7 @@
+// ============================================================================
+// Typography & Reading Hierarchy
+// ============================================================================
+
 article h1,
 .article-title,
 article h2,
@@ -9,8 +13,14 @@ article h2,
 
 article h1,
 .article-title {
-  font-size: clamp(2.25rem, 5vw, 3.5rem);
-  line-height: 1.07;
+  font-size: clamp(2.15rem, 4.8vw, 3.25rem);
+  line-height: 1.08;
+}
+
+article h2 {
+  margin-top: 2.35rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--lightgray);
 }
 
 article pre,
@@ -20,8 +30,315 @@ article code {
 
 article p,
 article li {
-  line-height: 1.7;
+  line-height: 1.72;
 }
+
+// ============================================================================
+// Breadcrumbs & Course Header Polish
+// ============================================================================
+
+.breadcrumb-container {
+  margin: 0 0 0.7rem;
+  font-size: 0.85rem;
+  color: var(--gray);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.4rem;
+
+  .breadcrumb-element {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+
+    p {
+      margin: 0;
+      line-height: 1.3;
+      color: var(--gray);
+      opacity: 0.65;
+    }
+  }
+
+  a {
+    color: var(--gray);
+    font-weight: 500;
+
+    &:hover {
+      color: var(--secondary);
+    }
+  }
+}
+
+// ============================================================================
+// Code Blocks, Callouts & Tables
+// ============================================================================
+
+article pre {
+  border-radius: 8px;
+  padding: 0.15rem 0.75rem;
+  border: 1px solid var(--lightgray);
+  margin: 1.1rem 0;
+
+  & > code {
+    padding: 0.65rem 0;
+    line-height: 1.55;
+  }
+}
+
+article :not(pre) > code {
+  padding: 0.12rem 0.34rem;
+  border-radius: 5px;
+  font-size: 0.88em;
+}
+
+article .callout {
+  border-radius: 8px;
+  padding: 0 1.1rem;
+  margin: 1.2rem 0;
+
+  .callout-title {
+    padding: 0.8rem 0;
+  }
+
+  &.is-collapsible > .callout-title {
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .callout-content {
+    padding-bottom: 0.2rem;
+  }
+}
+
+article .callout[data-callout-metadata="walkthrough"] {
+  display: none;
+}
+
+article .table-container {
+  margin: 1.15rem 0;
+
+  & > table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+
+    th {
+      font-weight: 600;
+      color: var(--dark);
+      border-bottom: 2px solid var(--lightgray);
+      padding: 0.55rem 0.75rem;
+    }
+
+    td {
+      padding: 0.5rem 0.75rem;
+      vertical-align: top;
+    }
+  }
+}
+
+// ============================================================================
+// Sequential Chapter Navigation Bar
+// ============================================================================
+
+// Pure-Markdown sequential chapter footer (`---` followed by Prev · Roadmap · Next links)
+article .el-hr + .el-p:last-child:has(> p > a.internal) > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.65rem;
+  margin-top: 1.25rem;
+  color: var(--gray);
+
+  a.internal {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid var(--lightgray);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--dark);
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1.35;
+    text-decoration: none;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+
+    &:hover {
+      border-color: var(--secondary);
+      background: var(--highlight);
+      color: var(--secondary);
+    }
+  }
+}
+
+.lesson-nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 0.75rem;
+  margin: 2.5rem 0 0.75rem;
+  padding-top: 1.35rem;
+  border-top: 1px solid var(--lightgray);
+
+  p {
+    display: contents;
+    margin: 0;
+  }
+
+  a {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.15rem;
+    padding: 0.7rem 0.95rem;
+    border: 1px solid var(--lightgray);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--dark);
+    font-weight: 600;
+    font-size: 0.92rem;
+    line-height: 1.35;
+    text-decoration: none;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+
+    &.internal {
+      background: transparent;
+      padding: 0.7rem 0.95rem;
+      border-radius: 8px;
+      line-height: 1.35;
+    }
+
+    &:hover {
+      border-color: var(--secondary);
+      background: var(--highlight);
+      color: var(--secondary);
+    }
+  }
+
+  .lesson-nav-prev {
+    text-align: left;
+  }
+
+  .lesson-nav-hub {
+    text-align: center;
+    color: var(--gray);
+    font-weight: 500;
+  }
+
+  .lesson-nav-next {
+    text-align: right;
+  }
+
+  .lesson-nav-spacer {
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .lesson-nav {
+    grid-template-columns: 1fr;
+
+    .lesson-nav-prev,
+    .lesson-nav-hub,
+    .lesson-nav-next {
+      text-align: left;
+    }
+
+    .lesson-nav-spacer {
+      display: none;
+    }
+  }
+}
+
+// ============================================================================
+// Course Roadmap Cards & Chapter Lists
+// ============================================================================
+
+.course-roadmap,
+.chapter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 0.85rem;
+  margin: 1.25rem 0 1.5rem;
+}
+
+.chapter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.95rem 1.05rem;
+  border: 1px solid var(--lightgray);
+  border-radius: 10px;
+  background: transparent;
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+
+  &:hover {
+    border-color: var(--secondary);
+    background: var(--highlight);
+  }
+
+  .chapter-num {
+    display: inline-flex;
+    align-self: flex-start;
+    padding: 0.12rem 0.48rem;
+    border-radius: 999px;
+    background: var(--highlight);
+    color: var(--secondary);
+    font-family: var(--codeFont);
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+  }
+
+  h3,
+  p {
+    margin: 0;
+  }
+
+  p {
+    font-size: 0.9rem;
+    line-height: 1.5;
+    color: var(--gray);
+  }
+
+  a.internal {
+    background: transparent;
+    padding: 0;
+    font-family: Georgia, serif;
+    font-size: 1.05rem;
+    font-weight: 400;
+    color: var(--dark);
+
+    &:hover {
+      color: var(--secondary);
+    }
+  }
+}
+
+.chapter-list {
+  list-style: none;
+  padding-left: 0;
+  margin: 1.15rem 0 1.5rem;
+  display: grid;
+  gap: 0.65rem;
+
+  & > li {
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--lightgray);
+    border-radius: 8px;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+
+    &:hover {
+      border-color: var(--secondary);
+      background: var(--highlight);
+    }
+  }
+}
+
+// ============================================================================
+// Diagrams & Interactive Lab Iframes
+// ============================================================================
 
 article img:is([src$="broadcasting.svg"], [src$="mask-operations.svg"]) {
   content-visibility: visible;
@@ -32,36 +349,76 @@ article img:is([src$="broadcasting.svg"], [src$="mask-operations.svg"]) {
 .note-explorer {
   display: block;
   width: 100%;
-  height: 390px;
+  height: 395px;
+  margin: 1.15rem 0;
   border: 0;
+  border-radius: 1rem;
+  background: transparent;
   color-scheme: light dark;
 }
 
 @media (max-width: 500px) {
   .note-explorer {
-    height: 425px;
+    height: 435px;
   }
 }
 
-article .callout[data-callout-metadata="walkthrough"] {
-  display: none;
-}
 .note-explorer.mask-explorer {
-  height: 425px;
+  height: 435px;
 }
 
 @media (max-width: 500px) {
   .note-explorer.mask-explorer {
-    height: 490px;
+    height: 500px;
   }
 }
 
 @media (max-width: 360px) {
   .note-explorer.mask-explorer {
+    height: 555px;
+  }
+}
+
+.note-explorer.tensor-lab {
+  height: 625px;
+}
+
+@media (max-width: 500px) {
+  .note-explorer.tensor-lab {
+    height: 730px;
+  }
+}
+
+.note-explorer.tensor-lab[src$="-only"],
+.note-explorer.tensor-lab-focused {
+  height: 525px;
+}
+
+@media (max-width: 500px) {
+  .note-explorer.tensor-lab[src$="-only"],
+  .note-explorer.tensor-lab-focused {
+    height: 615px;
+  }
+}
+
+.note-explorer.tensor-lab[src$="#coords-only"],
+.note-explorer.tensor-lab[src$="#broadcast-only"],
+.note-explorer.tensor-lab[src$="#index-only"],
+.note-explorer.tensor-lab-compact {
+  height: 465px;
+}
+
+@media (max-width: 500px) {
+  .note-explorer.tensor-lab[src$="#coords-only"],
+  .note-explorer.tensor-lab[src$="#broadcast-only"],
+  .note-explorer.tensor-lab[src$="#index-only"],
+  .note-explorer.tensor-lab-compact {
     height: 540px;
   }
 }
 
-.note-explorer.tensor-lab { height: 610px; }
-@media (max-width: 500px) { .note-explorer.tensor-lab { height: 720px; } }
-@media print { .note-explorer { display: none; } }
+@media print {
+  .note-explorer {
+    display: none;
+  }
+}
