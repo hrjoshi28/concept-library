@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tensor reasoning lab</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #175c51;
+    --on: #fffdf7;
+    --error: #a33b35;
+    font: 15px/1.5 system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #192725;
+      --tile: #233331;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #2d5148;
+      --accent: #a7e1cf;
+      --on: #132b25;
+      --error: #f8aca5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); }
+  main {
+    padding: clamp(.75rem, 3vw, 1.5rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  h1 { font: 400 clamp(1.5rem, 4vw, 2rem)/1.1 Georgia, serif; margin: 0; }
+  p { margin: .35rem 0; color: var(--muted); }
+  button, input, select {
+    min-height: 2.2rem;
+    font: inherit;
+    color: var(--ink);
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .3rem .45rem;
+  }
+  button { cursor: pointer; }
+  button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+  }
+  :is(button, input, select):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  nav, .controls {
+    display: flex;
+    align-items: center;
+    gap: .35rem .45rem;
+    flex-wrap: wrap;
+    margin: .65rem 0;
+  }
+  label { display: flex; gap: .35rem; align-items: center; }
+  label input[type="text"] { width: 11rem; min-width: 0; max-width: 100%; }
+  label input[type="checkbox"] { min-height: auto; accent-color: var(--accent); }
+  .matrices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 8rem));
+    gap: .75rem;
+    margin: .65rem 0 0;
+  }
+  .matrix {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: .25rem;
+    width: min(100%, calc(var(--cols) * 3.1rem));
+  }
+  .cell {
+    display: grid;
+    place-items: center;
+    min-height: 2.2rem;
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    font: 600 .9rem ui-monospace, monospace;
+    padding: .2rem;
+  }
+  .cell.padding { border-style: dashed; color: var(--muted); }
+  .cell.active {
+    background: var(--active);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .caption { font-size: .8rem; color: var(--muted); }
+  .out {
+    margin-top: .65rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: .9rem/1.5 ui-monospace, monospace;
+    background: var(--tile);
+    padding: .55rem;
+    border-radius: .5rem;
+    border: 1px solid var(--line);
+  }
+  .error { color: var(--error); }
+  .shape-row {
+    display: grid;
+    grid-template-columns: 1.25rem repeat(var(--rank), minmax(0, 1fr));
+    gap: .2rem;
+    align-items: start;
+    margin: .25rem 0;
+    max-width: 29rem;
+  }
+  .dim {
+    padding: .3rem .2rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    font: 600 .9rem ui-monospace, monospace;
+  }
+  .dim.bad { border-color: var(--error); color: var(--error); }
+  .dim.one { background: var(--active); }
+  @media (max-width: 360px) {
+    nav { font-size: .86rem; }
+    .controls { font-size: .9rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <h1>Tensor reasoning lab</h1>
+  <p>Predict the coordinates, then check the computation.</p>
+  <nav aria-label="Choose concept" id="tabs"></nav>
+  <section id="panel"></section>
+</main>
+<script>
+"use strict";
+
+const X = [[[2, 4], [6, 8], [NaN, Infinity]], [[5, 1], [7, 3], [9, 1]]];
+const lengths = [2, 1];
+const shape = [X.length, X[0].length, X[0][0].length];
+const axes = ["batch", "token", "feature"];
+const panel = document.querySelector("#panel");
+
+function element(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = className;
+  return node;
+}
+
+function button(text, onClick) {
+  const node = element("button", text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function selectControl(label, options, initial, onChange) {
+  const wrapper = element("label", label);
+  const select = element("select");
+  select.setAttribute("aria-label", label);
+  for (const [value, text] of options) {
+    const option = element("option", text);
+    option.value = value;
+    select.append(option);
+  }
+  select.value = initial;
+  select.addEventListener("change", () => onChange(select.value));
+  wrapper.append(select);
+  return wrapper;
+}
+
+function status() {
+  const node = element("div", "", "out");
+  node.id = "result";
+  node.setAttribute("role", "status");
+  node.setAttribute("aria-atomic", "true");
+  return node;
+}
+
+function numberText(value) {
+  return value === Infinity ? "∞" : String(value);
+}
+
+function sameCoordinates(a, b) {
+  return a.every((value, axis) => value === b[axis]);
+}
+
+function matrix(rows, columns, createCell) {
+  const grid = element("div", "", "matrix");
+  const cells = [];
+  grid.style.setProperty("--cols", columns);
+  for (let i = 0; i < rows; i++) {
+    for (let j = 0; j < columns; j++) {
+      const cell = createCell(i, j);
+      cell.classList.add("cell");
+      cells.push({ cell, i, j });
+      grid.append(cell);
+    }
+  }
+  return { grid, cells };
+}
+
+function tensor() {
+  const grid = element("div", "", "matrices");
+  const cells = [];
+  X.forEach((batch, b) => {
+    const group = element("div");
+    const view = matrix(shape[1], shape[2], (t, d) => {
+      const cell = element("div", numberText(batch[t][d]));
+      cell.classList.toggle("padding", t >= lengths[b]);
+      return cell;
+    });
+    cells.push(...view.cells.map(({ cell, i, j }) => ({ cell, coords: [b, i, j] })));
+    group.append(element("div", `Batch ${b}`, "caption"), view.grid);
+    grid.append(group);
+  });
+  return {
+    grid,
+    highlight(isActive) {
+      for (const { cell, coords } of cells) cell.classList.toggle("active", isActive(coords));
+    },
+  };
+}
+
+function coordinatePanel() {
+  const coords = [0, 1, 0];
+  const controls = element("div", "", "controls");
+  const input = tensor();
+  const output = status();
+
+  function update() {
+    input.highlight(candidate => sameCoordinates(candidate, coords));
+    const [b, t, d] = coords;
+    const kind = t < lengths[b] ? "Valid token" : "Padding";
+    output.textContent = `X[${coords.join(", ")}] = ${numberText(X[b][t][d])}\n${kind} · shape (${shape.join(", ")})`;
+  }
+
+  axes.forEach((axis, index) => {
+    const options = Array.from({ length: shape[index] }, (_, n) => [n, n]);
+    controls.append(selectControl(axis, options, coords[index], value => {
+      coords[index] = Number(value);
+      update();
+    }));
+  });
+  panel.append(controls, element("p", "Rows are token slots. Columns are features. Dashed cells are padding.", "caption"), input.grid, output);
+  update();
+}
+
+function reductionPanel() {
+  let axis = 1;
+  let selected = [0, 0];
+  let surviving;
+  let outputs;
+  const controls = element("div", "", "controls");
+  const choices = element("div");
+  const input = tensor();
+  const output = status();
+
+  const keep = element("input");
+  keep.type = "checkbox";
+  const validOnly = element("input");
+  validOnly.type = "checkbox";
+  validOnly.checked = true;
+  const keepLabel = element("label");
+  const validLabel = element("label");
+  keepLabel.append(keep, "keepdims");
+  validLabel.append(validOnly, "Valid tokens only");
+
+  function terms(i, j) {
+    const values = [];
+    for (let k = 0; k < shape[axis]; k++) {
+      const coords = [];
+      coords[axis] = k;
+      coords[surviving[0]] = i;
+      coords[surviving[1]] = j;
+      const [b, t, d] = coords;
+      if (!validOnly.checked || t < lengths[b]) values.push({ coords, value: X[b][t][d] });
+    }
+    return values;
+  }
+
+  function sum(values) {
+    return values.reduce((total, { value }) => total + value, 0);
+  }
+
+  function outputCoords(i, j) {
+    const coords = [i, j];
+    if (keep.checked) coords.splice(axis, 0, 0);
+    return coords.join(", ");
+  }
+
+  function update() {
+    for (const { cell, i, j } of outputs.cells) {
+      const value = numberText(sum(terms(i, j)));
+      cell.textContent = value;
+      cell.setAttribute("aria-label", `Output coordinate ${outputCoords(i, j)}: ${value}`);
+      cell.setAttribute("aria-pressed", String(i === selected[0] && j === selected[1]));
+    }
+    const values = terms(...selected);
+    input.highlight(candidate => values.some(({ coords }) => sameCoordinates(candidate, coords)));
+    const format = values.map(({ coords, value }) => `X[${coords.join(", ")}] = ${numberText(value)}`);
+    const resultShape = keep.checked
+      ? shape.map((length, i) => i === axis ? 1 : length)
+      : surviving.map(i => shape[i]);
+    const mask = validOnly.checked ? ", where=valid[..., None]" : "";
+    output.textContent = `X.sum(axis=${axis}, keepdims=${keep.checked ? "True" : "False"}${mask}) → (${resultShape.join(", ")})\nOutput [${outputCoords(...selected)}] = ${numberText(sum(values))}\n${format.length ? format.join("\n") : "No contributors. The sum is zero."}`;
+  }
+
+  function updateAxis() {
+    surviving = shape.map((_, i) => i).filter(i => i !== axis);
+    selected = [0, 0];
+    outputs = matrix(shape[surviving[0]], shape[surviving[1]], (i, j) => button("", () => {
+      selected = [i, j];
+      update();
+    }));
+    choices.replaceChildren(outputs.grid);
+    update();
+  }
+
+  controls.append(selectControl("Axis", axes.map((label, i) => [i, `${i} · ${label}`]), axis, value => {
+    axis = Number(value);
+    updateAxis();
+  }), keepLabel, validLabel);
+  keep.addEventListener("change", update);
+  validOnly.addEventListener("change", update);
+  panel.append(controls, element("p", "Choose an output to trace the input values it sums."), choices, output, input.grid);
+  updateAxis();
+}
+
+function indexingPanel() {
+  const controls = element("div", "", "controls");
+  const output = status();
+  const view = matrix(3, 4, (i, j) => element("div", String(i * 4 + j)));
+  const paired = button("Paired", () => update(true));
+  const cartesian = button("Cartesian", () => update(false));
+
+  function update(isPaired) {
+    paired.setAttribute("aria-pressed", String(isPaired));
+    cartesian.setAttribute("aria-pressed", String(!isPaired));
+    for (const { cell, i, j } of view.cells) {
+      const highlight = isPaired ? (i === 0 && j === 1) || (i === 2 && j === 3)
+        : (i === 0 || i === 2) && (j === 1 || j === 3);
+      cell.classList.toggle("active", highlight);
+    }
+    output.textContent = isPaired
+      ? "A[rows, cols] → [1, 11]\n(2,) · reads (0, 1) and (2, 3)"
+      : "A[rows[:, None], cols[None, :]] → [[1, 3], [9, 11]]\n(2, 2) · reads (0, 1), (0, 3), (2, 1), and (2, 3)";
+  }
+
+  controls.append(paired, cartesian);
+  panel.append(controls, element("p", "rows = [0, 2] · cols = [1, 3]"), view.grid, output);
+  update(true);
+}
+
+function broadcastingPanel() {
+  const controls = element("div", "", "controls");
+  const presets = element("div", "", "controls");
+  const alignment = element("div");
+  const output = status();
+  const defaultA = "8,32,128";
+  const fields = ["A", "B"].map((name, i) => {
+    const label = element("label", `${name} shape`);
+    const field = element("input");
+    field.type = "text";
+    field.value = i === 0 ? defaultA : "8,32,1";
+    field.setAttribute("aria-label", `${name} shape (comma-separated)`);
+    field.addEventListener("input", update);
+    label.append(field);
+    controls.append(label);
+    return field;
+  });
+  const cases = [["Batch", "8,1,1"], ["Token", "8,32,1"], ["Feature", "128"], ["Position", "1,32,1"], ["Invalid", "8,32"]];
+  const buttons = cases.map(([name, value]) => button(name, () => {
+    fields[0].value = defaultA;
+    fields[1].value = value;
+    update();
+  }));
+
+  function parse(value) {
+    if (value.trim() === "") return [];
+    return value.split(",").map(part => part.trim() === "" ? NaN : Number(part));
+  }
+
+  function update() {
+    const [a, b] = fields.map(field => parse(field.value));
+    const rank = Math.max(a.length, b.length);
+    buttons.forEach((item, i) => {
+      item.setAttribute("aria-pressed", String(fields[0].value === defaultA && fields[1].value === cases[i][1]));
+    });
+    alignment.replaceChildren();
+    output.classList.remove("error");
+    if (rank > 6 || [...a, ...b].some(value => !Number.isSafeInteger(value) || value < 0)) {
+      output.textContent = "Enter up to six nonnegative integer dimensions. Blank means scalar.";
+      output.classList.add("error");
+      return;
+    }
+    const [aa, bb] = [a, b].map(dimensions => Array(rank - dimensions.length).fill(1).concat(dimensions));
+    const compatible = aa.map((value, i) => value === bb[i] || value === 1 || bb[i] === 1);
+    for (const [name, dimensions] of [["A", aa], ["B", bb]]) {
+      const row = element("div", "", "shape-row");
+      row.style.setProperty("--rank", Math.max(rank, 1));
+      row.append(element("strong", name));
+      dimensions.forEach((value, i) => {
+        const cell = element("span", String(value), "dim");
+        cell.classList.toggle("bad", !compatible[i]);
+        cell.classList.toggle("one", value === 1);
+        row.append(cell);
+      });
+      alignment.append(row);
+    }
+    if (compatible.every(Boolean)) {
+      const result = aa.map((value, i) => value === 1 ? bb[i] : value);
+      output.textContent = `Output shape: (${result.join(", ")}${rank === 1 ? "," : ""})\nRead coordinate zero along singleton axes and the output coordinate along other axes.`;
+    } else {
+      const mismatches = aa.flatMap((value, i) => compatible[i] ? [] : [`${value} vs ${bb[i]}`]);
+      output.textContent = `Incompatible aligned dimensions: ${mismatches.join(", ")}. A mismatch requires one dimension to be 1.`;
+      output.classList.add("error");
+    }
+  }
+
+  presets.append(...buttons);
+  panel.append(controls, presets, alignment, output);
+  update();
+}
+
+function memoryPanel() {
+  const layouts = {
+    original: [[2, 3], [12, 4]],
+    transpose: [[3, 2], [4, 12]],
+    slice: [[2, 2], [12, 8]],
+    reshape: [[3, 2], [8, 4]],
+  };
+  let layout = "transpose";
+  let selected = [0, 0];
+  let view;
+  const choices = element("div");
+  const output = status();
+  const buffer = matrix(1, 6, (_, index) => element("div", String(index)));
+  const offset = (i, j) => i * layouts[layout][1][0] + j * layouts[layout][1][1];
+
+  function update() {
+    const [dims, strides] = layouts[layout];
+    const index = offset(...selected) / 4;
+    for (const { cell, i, j } of view.cells) {
+      cell.setAttribute("aria-pressed", String(i === selected[0] && j === selected[1]));
+    }
+    for (const { cell, j } of buffer.cells) cell.classList.toggle("active", j === index);
+    output.textContent = `Shape: (${dims.join(", ")}) · strides: (${strides.join(", ")}) bytes\nByte offset = ${selected[0]} × ${strides[0]} + ${selected[1]} × ${strides[1]} = ${index * 4}\nValue = ${index}`;
+  }
+
+  function updateLayout() {
+    selected = [0, 0];
+    view = matrix(...layouts[layout][0], (i, j) => {
+      const value = offset(i, j) / 4;
+      const cell = button(String(value), () => {
+        selected = [i, j];
+        update();
+      });
+      cell.setAttribute("aria-label", `Logical coordinate ${i}, ${j}: ${value}`);
+      return cell;
+    });
+    choices.replaceChildren(view.grid);
+    update();
+  }
+
+  const options = [["original", "Original"], ["transpose", "Transpose"], ["slice", "Every second column"], ["reshape", "Reshape (3, 2)"]];
+  const controls = element("div", "", "controls");
+  controls.append(selectControl("View", options, layout, value => {
+    layout = value;
+    updateLayout();
+  }));
+  panel.append(controls, element("p", "Select a logical coordinate."), choices,
+    element("p", "Underlying int32 buffer (unchanged)"), buffer.grid, output);
+  updateLayout();
+}
+
+const modes = [
+  ["coordinate", "Coordinates", coordinatePanel],
+  ["reduce", "Reduction", reductionPanel],
+  ["index", "Indexing", indexingPanel],
+  ["broadcast", "Broadcast", broadcastingPanel],
+  ["memory", "Strides", memoryPanel],
+];
+let current;
+const tabs = modes.map(([key, label]) => [key, button(label, () => showMode(key))]);
+document.querySelector("#tabs").append(...tabs.map(([, item]) => item));
+
+function showMode(key) {
+  const [mode, , setup] = modes.find(([candidate]) => candidate === key) ?? modes[0];
+  if (mode === current) return;
+  current = mode;
+  for (const [candidate, item] of tabs) item.setAttribute("aria-pressed", String(candidate === mode));
+  panel.replaceChildren();
+  setup();
+}
+
+window.addEventListener("hashchange", () => showMode(location.hash.slice(1)));
+showMode(location.hash.slice(1));
+</script>
+</body>
+</html>

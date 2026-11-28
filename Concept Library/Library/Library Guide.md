@@ -19,3 +19,9 @@ Keep editable Excalidraw drawings in **Sketches**. Use **Media** for figures and
 ## Web preview
 
 From the notes repository, run `./site/build.sh` and then `node site/preview.mjs`. The local preview runs at [127.0.0.1:8128](http://127.0.0.1:8128/). Quartz includes notes with `publish: true` and their referenced assets. The vault and local preview use the same Markdown source. GitHub Actions builds and deploys the public site after a push to `main`. Keep unpublished work and its attachments in **Drafts** or **\_assets**.
+
+## Learning design standard
+
+Design for durable reconstruction and transfer, not passive reading. Each guide opens with a central idea and observable mastery outcomes; uses a meaningful worked example and explicit coordinate/equation reasoning; fades support into independent problems; and closes with key takeaways and cold recall. Diagrams and controls should expose a mechanism, not decorate the page. Keep advanced internals optional. Use short-answer prediction before reveal, corrective feedback, and spaced revisits. A suggested schedule is next day and about a week later; adapt it to actual retrieval success.
+
+Evidence informing this design: [Dunlosky et al. (2013), effective learning techniques](https://doi.org/10.1177/1529100612453266); [Weinstein et al. (2018), teaching the science of learning](https://doi.org/10.1186/s41235-017-0087-y); [Renkl et al. (2004), fading worked solution steps](https://doi.org/10.1023/B:TRUC.0000021815.74806.f6); [Butler (2010), retrieval and transfer](https://pubmed.ncbi.nlm.nih.gov/20804289/). These inform the structure; the effectiveness of this specific library has not been measured.
