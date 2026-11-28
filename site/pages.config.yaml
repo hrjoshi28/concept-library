@@ -1,0 +1,6 @@
+extends: ./quartz.config.yaml
+
+configuration:
+  baseUrl: hrjoshi28.github.io/concept-library
+  contentIndex:
+    enableSiteMap: true

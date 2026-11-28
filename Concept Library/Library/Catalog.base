@@ -1,0 +1,45 @@
+filters:
+  and:
+    - file.ext == "md"
+    - note.status != null
+    - file.inFolder("Library") == false
+properties:
+  file.name:
+    displayName: Concept
+  note.topic:
+    displayName: Topic
+  note.status:
+    displayName: Status
+views:
+  - type: table
+    name: By topic
+    groupBy:
+      property: topic
+      direction: ASC
+    order:
+      - file.name
+      - status
+  - type: table
+    name: Review
+    filters:
+      and:
+        - note.status == "Ready"
+    order:
+      - file.name
+      - topic
+  - type: table
+    name: Drafts
+    filters:
+      and:
+        - note.status == "Draft"
+    order:
+      - file.name
+      - topic
+  - type: table
+    name: DSA
+    filters:
+      and:
+        - 'note.topic == "DSA"'
+    order:
+      - file.name
+      - note.status

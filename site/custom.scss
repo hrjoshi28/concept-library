@@ -1,0 +1,46 @@
+article h1,
+.article-title,
+article h2,
+.page-title {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.035em;
+}
+
+article h1,
+.article-title {
+  font-size: clamp(2.25rem, 5vw, 3.5rem);
+  line-height: 1.07;
+}
+
+article pre,
+article code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+article p,
+article li {
+  line-height: 1.7;
+}
+
+article:has(.note-explorer) img[src$="broadcasting.svg"] {
+  display: none;
+}
+
+.note-explorer {
+  display: block;
+  width: 100%;
+  height: 390px;
+  border: 0;
+  color-scheme: light dark;
+}
+
+@media (max-width: 500px) {
+  .note-explorer {
+    height: 425px;
+  }
+}
+
+article .callout[data-callout-metadata="walkthrough"] {
+  display: none;
+}

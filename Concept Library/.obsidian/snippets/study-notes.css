@@ -1,0 +1,19 @@
+.markdown-rendered iframe.note-explorer {
+  display: none;
+}
+
+.markdown-rendered img[src$="broadcasting.svg"] {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.markdown-reading-view .inline-title {
+  font-family: Georgia, serif;
+  font-weight: 400;
+  letter-spacing: -0.035em;
+}
+
+.markdown-rendered p:has(> a.internal-link[href$="broadcasting-explorer.htm"]) {
+  display: none;
+}

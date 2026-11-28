@@ -1,0 +1,71 @@
+extends: default
+
+configuration:
+  pageTitle: Concept Library
+  analytics: null
+  baseUrl: null
+  enableSPA: false
+  enablePopovers: false
+  ignorePatterns:
+    - "**/.obsidian/**"
+    - "**/Library/**"
+    - "**/Sketches/**"
+    - "**/_assets/**"
+    - "**/Drafts/**"
+  publishAssets: referenced
+  links:
+    markdownLinkResolution: relative
+  contentIndex:
+    enableSiteMap: false
+    enableRSS: false
+  theme:
+    fontOrigin: local
+    cdnCaching: false
+    typography:
+      header: Georgia
+      body: system-ui
+      code: ui-monospace
+    colors:
+      lightMode:
+        light: "#fbfaf6"
+        lightgray: "#e7e6df"
+        gray: "#6a7972"
+        darkgray: "#354940"
+        dark: "#172e2b"
+        secondary: "#175c51"
+        tertiary: "#317c70"
+        highlight: "rgba(23, 92, 81, 0.10)"
+        textHighlight: "#d3ece2"
+      darkMode:
+        light: "#161f1e"
+        lightgray: "#30423d"
+        gray: "#a3b5ae"
+        darkgray: "#d4e3dc"
+        dark: "#edf6f1"
+        secondary: "#a7e1cf"
+        tertiary: "#80c6b3"
+        highlight: "rgba(167, 225, 207, 0.12)"
+        textHighlight: "#31584e"
+
+plugins:
+  - source: "@quartz-community/created-modified-date"
+    enabled: false
+  - source: "@quartz-community/cname"
+    enabled: false
+  - source: "@quartz-community/explicit-publish"
+    enabled: true
+  - source: "@quartz-community/graph"
+    enabled: false
+  - source: "@quartz-community/content-meta"
+    enabled: false
+  - source: "@quartz-community/og-image"
+    enabled: false
+  - source: "@quartz-community/note-properties"
+    enabled: false
+  - source: "@quartz-community/breadcrumbs"
+    enabled: false
+  - source: "@quartz-community/footer"
+    options:
+      links: {}
+  - source: "@quartz-community/reader-mode"
+    enabled: false
