@@ -10,6 +10,10 @@ A place to build and revisit mental models in mathematics and machine learning. 
 
 ## Tensor foundations
 
+[**NumPy — The Grammar of Tensors**](Tensor%20Foundations/NumPy%20Fundamentals.md)
+
+Learn to predict shapes, trace coordinates, and combine masks, reductions, and indexing in a working example.
+
 [**NumPy broadcasting**](Tensor%20Foundations/NumPy%20Broadcasting.md)
 
 Predict the shape of an array operation and trace any output cell back to its inputs.

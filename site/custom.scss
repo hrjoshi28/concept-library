@@ -44,3 +44,23 @@ article:has(.note-explorer) img[src$="broadcasting.svg"] {
 article .callout[data-callout-metadata="walkthrough"] {
   display: none;
 }
+
+article:has(.mask-explorer) img[src$="mask-operations.svg"] {
+  display: none;
+}
+
+.note-explorer.mask-explorer {
+  height: 425px;
+}
+
+@media (max-width: 500px) {
+  .note-explorer.mask-explorer {
+    height: 490px;
+  }
+}
+
+@media (max-width: 360px) {
+  .note-explorer.mask-explorer {
+    height: 540px;
+  }
+}

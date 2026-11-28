@@ -88,3 +88,5 @@ A batch of embeddings `X` has shape `(B, T, D)` for batch, token, and feature. A
 > ```
 
 [NumPy broadcasting guide](https://numpy.org/doc/stable/user/basics.broadcasting.html)
+
+[Continue with the NumPy fundamentals guide](NumPy%20Fundamentals.md) to use broadcasting in masked sequence pooling.

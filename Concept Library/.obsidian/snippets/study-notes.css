@@ -17,3 +17,7 @@
 .markdown-rendered p:has(> a.internal-link[href$="broadcasting-explorer.htm"]) {
   display: none;
 }
+
+.markdown-rendered p:has(> a.internal-link[href$="mask-explorer.htm"]) {
+  display: none;
+}
