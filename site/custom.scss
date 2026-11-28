@@ -23,7 +23,11 @@ article li {
   line-height: 1.7;
 }
 
-/* Keep static figures visible as accessible fallbacks. */
+article img:is([src$="broadcasting.svg"], [src$="mask-operations.svg"]) {
+  content-visibility: visible;
+  display: block;
+  height: auto;
+}
 
 .note-explorer {
   display: block;
@@ -42,9 +46,6 @@ article li {
 article .callout[data-callout-metadata="walkthrough"] {
   display: none;
 }
-
-
-
 .note-explorer.mask-explorer {
   height: 425px;
 }

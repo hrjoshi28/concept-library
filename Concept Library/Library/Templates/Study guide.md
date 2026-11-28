@@ -46,4 +46,3 @@ Provide independent questions and a novel problem. Hide feedback in a collapsed 
 Suggest a later cold-recall session; use spaced practice rather than repeated rereading.
 
 ## Sources and related concepts
-

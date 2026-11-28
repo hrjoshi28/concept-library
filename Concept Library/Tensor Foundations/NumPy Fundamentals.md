@@ -58,7 +58,7 @@ lengths = np.array([2, 1])
 
 `X.shape == (2, 3, 2)`. The shape tells you the lengths. The labels let you read `X[0, 1, 0]` as feature 0 of token 1 in sequence 0. Its value is `6`. The second sequence has only one valid token even though its padding looks like ordinary numbers. **Validity comes from `lengths`.**
 
-Explore the coordinates before moving on. A tensor is not necessarily a cube in memory: it is a mapping from a tuple of indices to a value.
+Use the lab’s **Coordinates** mode to read the same batch. Change one coordinate at a time to see which value it selects.
 
 <iframe class="note-explorer tensor-lab" title="Tensor coordinates, reductions and indexing lab" src="../Media/NumPy/tensor-lab.htm" loading="lazy" sandbox="allow-scripts"></iframe>
 
@@ -98,8 +98,6 @@ This is broadcasting in miniature. Each position in the result specifies which i
 
 You have three valid tokens. What shape should the result have if you **extract** them? What if you **replace** padding with zeros? What if you **sum** the valid tokens within each sequence?
 
-![The same token mask produces a compact list, a fixed-size grid, or one sum vector per sequence.](../Media/NumPy/mask-operations.svg)
-
 <iframe class="note-explorer mask-explorer" title="NumPy token mask explorer" src="../Media/NumPy/mask-explorer.htm" loading="lazy" sandbox="allow-scripts"></iframe>
 
 [Open the token mask explorer](../Media/NumPy/mask-explorer.htm)
@@ -113,6 +111,8 @@ summed = X.sum(axis=1, where=valid[..., None]) # (2, 2)
 - **Extract.** `X[valid]` reads a vector for each true `(b, t)` coordinate. It packs the three vectors into a single selection axis, so batch boundaries disappear.
 - **Replace.** `np.where` keeps the batch, token, and feature axes. The mask gains a singleton feature axis, so the same Boolean applies to both features of a token.
 - **Reduce.** The masked sum applies that same Boolean to each feature, but collapses just the token axis. Every output `summed[b, d]` has its own group of contributing token slots.
+
+![The same token mask produces a compact list, a fixed-size grid, or one sum vector per sequence.](../Media/NumPy/mask-operations.svg)
 
 A Boolean index matching the leading axes of an array replaces those axes with one axis of length `valid.sum()`. The trailing axes survive. When you write `X[valid[..., None]]`, you ask Boolean indexing to also index the feature axis, but the mask has length 1 there and the feature axis has length 2. A broadcastable mask is accepted by these `where` operations. A Boolean index needs matching indexed dimensions. [NumPy indexing rules](https://numpy.org/doc/stable/user/basics.indexing.html)
 
@@ -134,11 +134,11 @@ A Boolean index matching the leading axes of an array replaces those axes with o
 
 A reduction fixes the coordinates that survive and iterates over the ones that disappear. In masked pooling:
 
-$
+$$
 Y_{b,d}=\sum_{t:\,t<\mathrm{lengths}[b]} X_{b,t,d}
-$
+$$
 
-For a single output `Y[0,1]`, hold b=0 and d=1 fixed, then read X[0,0,1] and X[0,1,1]: 4+8=12. Switch the tensor lab to Reduction to trace other coordinate groups.
+To find `Y[0, 1]`, hold `b = 0` and `d = 1` fixed. The valid inputs are `X[0, 0, 1] = 4` and `X[0, 1, 1] = 8`, which sum to 12. In the tensor lab’s **Reduction** mode, leave **Valid tokens only** on and choose the token axis. Select another output coordinate to trace its inputs.
 
 Look at the expression for a single output. The summation runs over `t`, so NumPy uses `axis=1`. A norm per token has shape `(B, T)`. The feature axis is the one to reduce.
 
@@ -183,7 +183,7 @@ X[:, last_slot]              # (2, 2, 2), both slots from each sequence
 X[rows[:, None], last_slot]  # (2, 2, 2), all row/slot pairs
 ```
 
-Switch the tensor lab to Indexing. Compare paired coordinates with a Cartesian grid. For the paired case, output coordinate k reads input (rows[k], last_slot[k]); in the Cartesian case, output coordinates (i,j) read (rows[i], last_slot[j]).
+The tensor lab’s **Indexing** mode uses a separate `(3, 4)` matrix `A` to show the same rule with scalar cells. Paired output coordinate `k` reads `A[rows[k], cols[k]]`. Cartesian output coordinate `(i, j)` reads `A[rows[i], cols[j]]`.
 
 Read those index arrays the same way you read broadcasting operands. Matching shapes create pairs. Orthogonal singleton axes create a grid. In both cases the feature axis is left alone.
 

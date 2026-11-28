@@ -30,8 +30,6 @@ result = values[None, :] + offsets[:, None]
 
 Before running it, predict the output shape and the value at `result[1, 2]`.
 
-![Broadcasting diagram. The selected output at row 1, column 2 traces back to the value 3 and the offset 20, giving 23.](../Media/NumPy/broadcasting.svg)
-
 <iframe class="note-explorer" title="Broadcasting explorer" src="../Media/NumPy/broadcasting-explorer.htm" loading="lazy" sandbox="allow-scripts"></iframe>
 
 [Explore the six output cells](../Media/NumPy/broadcasting-explorer.htm)
@@ -65,6 +63,8 @@ So `result[1, 2]` is `3 + 20 = 23`. The full result is:
  [21, 22, 23]]
 ```
 
+![Broadcasting diagram. The selected output at row 1, column 2 traces back to the value 3 and the offset 20, giving 23.](../Media/NumPy/broadcasting.svg)
+
 The grid shows how coordinates are reused. NumPy can read the same input value multiple times without making tiled copies of the inputs. The addition still produces a new result array.
 
 ## The general rule: trace any output coordinate
@@ -87,9 +87,9 @@ In real ML code, start with the equation rather than the input shapes. For X sha
 
 For example, to center each sequence independently (unpadded data):
 
-$
+$$
 Y_{b,t,d}=X_{b,t,d}-\mu_{b,d}
-$
+$$
 
 ```python
 mu = X.mean(axis=1)                 # (B,D)
@@ -136,13 +136,15 @@ A batch of embeddings `X` has shape `(B, T, D)` for batch, token, and feature. A
 
 ## Compose broadcasting and reduction: pairwise distances
 
-Given A of shape (N,D) and B of shape (M,D), compute every squared Euclidean distance.
+Let `A` and `B` be floating-point arrays of shapes `(N, D)` and `(M, D)`. Compute every squared Euclidean distance.
 
-$
+$$
 S_{i,j}=\sum_d(A_{i,d}-B_{j,d})^2
-$
+$$
 
 A depends on (i,d); B depends on (j,d). Give i and j independent axes.
+
+If the coordinates are integers, convert both arrays to floating point before either recipe, for example with `A.astype(np.float64)` and `B.astype(np.float64)`. The squared distance from 0 to 16 is 256, which a `uint8` array cannot represent. Casting after the arithmetic is too late because subtraction and squaring can already have wrapped.
 
 ```text
 A[:, None, :]     (N, 1, D)
@@ -170,9 +172,9 @@ For N=M=1000, D=768 and float32, the inputs together occupy about 6.14 MB; just 
 
 A mathematical reformulation avoids the (N,M,D) intermediate:
 
-$
+$$
 \|a-b\|^2=\|a\|^2+\|b\|^2-2a^\top b
-$
+$$
 
 ```python
 a2 = (A ** 2).sum(axis=1)[:, None]
@@ -196,7 +198,7 @@ For floating-point values, cancellation can reduce accuracy for nearly identical
 Close the chapter before answering.
 1. X=(3,5,7), bias=(3,7). How do you apply one bias per batch and feature?
 2. Will (0,3) and (1,3) broadcast? What shape? What about (2,3) and (2,)?
-3. For A=(4,6), B=(9,6), derive a pairwise squared-distance implementation and the largest intermediate shape.
+3. For floating-point arrays of shapes `(4, 6)` and `(9, 6)`, derive a pairwise squared-distance implementation and the largest intermediate shape.
 
 > [!example]- Check your reasoning
 > 1. `X + bias[:,None,:]` uses (3,1,7).
