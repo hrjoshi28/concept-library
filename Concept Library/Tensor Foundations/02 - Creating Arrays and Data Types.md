@@ -26,7 +26,28 @@ Picking the wrong constructor wastes memory or creates subtle floating-point end
 
 ## Core array constructors
 
-### Constant-filled grids: `zeros`, `ones`, `full`, `empty`, and `eye`
+### Wrapping existing data: `np.array` vs `np.asarray`
+When writing functions that accept either a Python list or an existing NumPy array, choose deliberately between `np.array` and `np.asarray`:
+- **`np.array(x)`** **always allocates a new copy** by default, even if `x` is already an `ndarray`.
+- **`np.asarray(x)`** converts lists or tuples into an `ndarray`, but returns `x` **as-is (zero copy)** if `x` is already an `ndarray` with a matching `dtype`.
+
+```python
+import numpy as np
+
+existing = np.array([1.0, 2.0, 3.0], dtype=np.float64)
+
+copied = np.array(existing)                         # new array (always copies)
+reused = np.asarray(existing)                       # same object (zero copy)
+casted = np.asarray(existing, dtype=np.float32)     # new array (dtype changed)
+
+copied is existing   # False
+reused is existing   # True
+casted is existing   # False
+```
+
+Library functions routinely start with `x = np.asarray(x, dtype=np.float64)` so callers can pass either a Python list or an `ndarray` without paying for an unnecessary copy when `x` already has the right type.
+
+### Constant-filled grids: `zeros`, `ones`, `full`, and `empty`
 Pass the desired `shape` as a tuple (or a single integer for 1D):
 
 ```python
@@ -35,7 +56,6 @@ import numpy as np
 z = np.zeros((2, 3))            # shape (2, 3), dtype float64, all 0.0
 o = np.ones((2, 3), dtype=int)  # shape (2, 3), dtype int64, all 1
 f = np.full((2, 3), 7.5)        # shape (2, 3), dtype float64, all 7.5
-I = np.eye(3)                   # shape (3, 3), 3x3 identity matrix (1s on diagonal)
 ```
 
 Sometimes you already have an array `template` and want a fresh array with the **same shape and dtype**:
@@ -52,6 +72,40 @@ same_sevens = np.full_like(template, 7.0) # shape (2, 3), dtype float32
 
 > [!warning] Beware `np.empty`
 > `np.empty((2, 3))` allocates memory **without clearing it** — every cell holds whatever leftover garbage bytes happened to sit in RAM. Only use `np.empty` if you are 100% guaranteed to overwrite every single cell before reading it. Otherwise, use `np.zeros`.
+
+### Diagonal and triangular matrices: `eye`, `diag`, `triu`, and `tril`
+Matrix math and masking frequently need identity, diagonal, or triangular structure directly:
+
+```python
+import numpy as np
+
+I = np.eye(3)                         # 3x3 identity matrix (1s on diagonal)
+D = np.diag(np.array([10, 20, 30]))   # 1D -> 3x3 diagonal matrix
+
+M = np.array([
+    [1, 2, 3],
+    [4, 5, 6],
+    [7, 8, 9],
+])
+diag_vals = np.diag(M)        # 2D -> 1D main diagonal: array([1, 5, 9])
+
+upper = np.triu(M)            # upper triangle (keeps main diagonal, k=0)
+# array([[1, 2, 3],
+#        [0, 5, 6],
+#        [0, 0, 9]])
+
+strict_upper = np.triu(M, k=1)  # strictly above diagonal (k=1 zeros the diagonal too)
+# array([[0, 2, 3],
+#        [0, 0, 6],
+#        [0, 0, 0]])
+
+lower = np.tril(M)            # lower triangle (keeps main diagonal, k=0)
+# array([[1, 0, 0],
+#        [4, 5, 0],
+#        [7, 8, 9]])
+```
+
+Notice how `np.diag` works in both directions (1D vector → diagonal matrix, 2D matrix → 1D diagonal), and `k=1` in `np.triu(..., k=1)` shifts the boundary one diagonal up — handy whenever you want only entries strictly above the main diagonal (such as future positions in a sequence).
 
 ### Numeric sequences: `arange` vs `linspace`
 Both build 1D sequences, but they answer two different questions:
@@ -78,9 +132,13 @@ rng = np.random.default_rng(42)
 uniform = rng.random((2, 3))                     # floats in [0.0, 1.0), shape (2, 3)
 normal = rng.normal(loc=0.0, scale=1.0, size=4)  # mean 0, std 1, shape (4,)
 dice = rng.integers(low=1, high=7, size=(2, 4))  # ints in [1, 6], high is excluded
+
+# Sampling without replacement and random permutations
+sample = rng.choice(10, size=4, replace=False)   # 4 unique ints from 0..9, shape (4,)
+perm = rng.permutation(5)                        # shuffled copy of 0..4, shape (5,)
 ```
 
-Running the same snippet with seed `42` produces the exact same numbers every time.
+Running the same snippet with seed `42` produces the exact same numbers every time. Use `rng.choice(..., replace=False)` to draw unique items without duplicates (e.g., picking random mini-batch indices), and `rng.permutation(n)` to get a fresh shuffled ordering without mutating any existing array.
 
 ## Data types (`dtype`) and memory footprint (`nbytes`)
 
@@ -207,7 +265,8 @@ Writing `(a + b).astype(np.int64)` on two `uint8` arrays gives `array([44])`, be
 ## Key takeaways
 
 > [!summary] Mental model capsule
-> - Prefer `zeros`, `ones`, `full`, `eye`, `*_like`, `arange` (integers), `linspace` (floats), and `np.random.default_rng(seed)` over building Python lists first.
+> - Prefer `zeros`, `ones`, `full`, `eye`, `diag`, `triu`/`tril`, `*_like`, `arange` (integers), `linspace` (floats), and `np.random.default_rng(seed)` (`random`, `normal`, `integers`, `choice(..., replace=False)`, `permutation`) over building Python lists first.
+> - Use `np.asarray(x)` to accept lists or arrays without copying when `x` is already an `ndarray` of the right `dtype`; `np.array(x)` always copies by default.
 > - Avoid `np.empty` unless you immediately overwrite every element.
 > - Every array's data buffer takes `nbytes = size * itemsize` bytes; pick `float32` vs `float64` vs `uint8` deliberately.
 > - Fixed-width integer arrays wrap silently on overflow (`uint8`: `200 + 100 -> 44`). Always cast with `.astype(...)` **before** arithmetic that could exceed the dtype's range.

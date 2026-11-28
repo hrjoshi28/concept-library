@@ -235,7 +235,7 @@ print(f"Inputs: {inputs_mb:.3f} MB | Broadcast diff: {diff_gb:.3f} GB")
 # Inputs: 6.144 MB | Broadcast diff: 3.072 GB
 ```
 
-Two tiny inputs totaling **6.144 MB** explode into a **3.072 GB** intermediate tensor! Before running a multi-axis broadcast on large arrays, always multiply the output shape by `itemsize` to check its footprint. In Chapter 10, we will learn how matrix contraction avoids materializing this `(N, M, D)` intermediate altogether.
+Two tiny inputs totaling **6.144 MB** explode into a **3.072 GB** intermediate tensor! Before running a multi-axis broadcast on large arrays, always multiply the output shape by `itemsize` to check its footprint. In Chapter 11, we will learn how matrix contraction avoids materializing this `(N, M, D)` intermediate altogether.
 
 ## Check your understanding
 

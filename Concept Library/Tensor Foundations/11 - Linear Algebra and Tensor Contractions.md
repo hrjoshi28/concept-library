@@ -1,5 +1,5 @@
 ---
-title: "10. Linear Algebra and Tensor Contractions"
+title: "11. Linear Algebra and Tensor Contractions"
 aliases:
   - Linear Algebra and Tensor Contractions
 topic: Tensor Foundations
@@ -9,14 +9,15 @@ tags:
   - tensors
   - linear-algebra
   - einsum
-description: Master matrix multiplication, batched contractions, np.einsum, essential np.linalg routines, and memory-efficient pairwise distance reformulations.
+  - svd
+description: Master matrix multiplication, batched contractions, np.einsum and einsum_path, np.tensordot, thin SVD and np.linalg decompositions, and memory-efficient pairwise distance reformulations.
 publish: true
 ---
 
 > [!abstract] Central idea
-> Matrix multiplication (`@`) is a **fused multiply-and-sum over a shared inner axis** (`(M, K) @ (K, N) → (M, N)`). Naming every axis with `np.einsum` generalizes that exact contraction to arbitrary tensors — and replaces gigantic broadcasted intermediates with fast BLAS contractions.
+> Matrix multiplication (`@`) is a **fused multiply-and-sum over a shared inner axis** (`(M, K) @ (K, N) → (M, N)`). Generalizing that contraction with `np.einsum` (with `optimize=True`) and `np.tensordot` eliminates gigantic broadcasted intermediates, while thin matrix decompositions (`np.linalg.svd(..., full_matrices=False)`) factor large data matrices without wasting gigabytes on unused orthogonal bases.
 >
-> **You will be able to:** distinguish element-wise `*` from contraction `@`, run batched matrix multiplications and `np.einsum` expressions by naming axes, use `np.linalg.norm` and `np.linalg.solve` properly, and rewrite `O(N·M·D)` pairwise distances into `O(N·M)` memory.
+> **You will be able to:** distinguish element-wise `*` from contraction `@`, inspect and optimize multi-tensor `np.einsum` contraction plans with `np.einsum_path`, contract arbitrary axis pairs with `np.tensordot`, run thin SVD for PCA and low-rank projection alongside `solve`/`eigh`/`qr`/`lstsq`/`cholesky`, and rewrite `O(N·M·D)` pairwise distances into `O(N·M)` memory.
 
 ## Why this matters
 
@@ -130,7 +131,71 @@ attn   = np.einsum('btd,bsd->bts', X, K)          # (2, 3, 5) -> X @ K.swapaxes(
 | `'ij->i'` | `A.sum(axis=1)` | `(M,)` | Row sum |
 | `'btd,bsd->bts'` | `X @ K.swapaxes(-1, -2)` | `(B, T, S)` | Batched pairwise dot products |
 
-For 3+ operands (like `'ij,jk,kl->il'`), pass `optimize=True` so NumPy chooses the fastest contraction order automatically instead of looping naively.
+## Contraction order and `np.einsum_path`
+
+With **three or more tensors**, *how* you group pairwise contractions changes the asymptotic FLOP count by orders of magnitude. Consider a batched bilinear score:
+
+$$
+S_{b,i,j} = \sum_{p=0}^{P-1} \sum_{q=0}^{Q-1} X_{b,i,p}\, W_{p,q}\, Y_{b,j,q}
+$$
+
+- **Naive (`optimize=False`, the default):** NumPy runs a single fused loop over all 5 indices `(b, i, j, p, q)`, costing $O(B \cdot I \cdot J \cdot P \cdot Q)$ multiplications without forming any intermediate.
+- **Pairwise factored (`optimize=True` or explicit `@`):** Contract `X` and `W` first into `XW` of shape `(B, I, Q)` ($O(B \cdot I \cdot P \cdot Q)$), then contract `XW` with `Y` into `(B, I, J)` ($O(B \cdot I \cdot J \cdot Q)$). That drops the scaling exponent from **5 to 4** and dispatches directly to BLAS!
+
+Inspect the exact plan with `np.einsum_path`:
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+X = rng.normal(size=(8, 32, 64))   # (B, I, P)
+W = rng.normal(size=(64, 48))      # (P, Q)
+Y = rng.normal(size=(8, 40, 48))   # (B, J, Q)
+
+path, info = np.einsum_path('bip,pq,bjq->bij', X, W, Y, optimize=True)
+print(path)  # ['einsum_path', (0, 1), (0, 1)]
+print(info)
+#   Naive FLOP count:      9.437e+07  (scaling: 5)
+#   Optimized FLOP count:  2.556e+06  (scaling: 4) -> 36.9x fewer FLOPs!
+#   Step 1: pq,bip->biq    Step 2: biq,bjq->bij
+
+res_naive = np.einsum('bip,pq,bjq->bij', X, W, Y, optimize=False)
+res_opt   = np.einsum('bip,pq,bjq->bij', X, W, Y, optimize=True)
+res_blas  = (X @ W) @ Y.swapaxes(-1, -2)
+
+print(np.allclose(res_naive, res_opt), np.allclose(res_opt, res_blas))  # True True
+```
+
+> [!tip] Rule of thumb for multi-tensor contractions
+> Whenever an `np.einsum` call takes **3 or more operands**, always pass `optimize=True` (or factor it explicitly into `@` steps). You can even pass a precomputed `path` back into `optimize=path` inside a tight loop to avoid re-running the planner on every iteration.
+
+## General multi-axis contraction with `np.tensordot`
+
+When you want to contract **multiple axes at once** without inventing subscript letters — especially when dimensions are parameterized or already aligned in blocks — reach for `np.tensordot(A, B, axes=(axes_A, axes_B))`.
+
+- `axes=(axes_A, axes_B)` pairs each axis in `axes_A` with the matching-length axis in `axes_B`, multiplies and sums them away, and leaves the remaining axes of `A` followed by the remaining axes of `B`.
+- Passing an integer `axes=k` is shorthand for contracting the **last `k` axes** of `A` with the **first `k` axes** of `B` (so `axes=1` on 2D matrices is just `A @ B`).
+
+A classic vision pattern is scoring `(H_out, W_out, kH, kW)` image patches against a `(kH, kW)` filter kernel by contracting both spatial kernel axes at once:
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(1)
+patches = rng.normal(size=(4, 5, 3, 3))    # (H_out, W_out, kH, kW)
+kernel  = np.array([[1., 0., -1.],
+                    [2., 0., -2.],
+                    [1., 0., -1.]])        # (kH, kW) horizontal Sobel edge filter
+
+# Contract axes (2, 3) of patches with axes (0, 1) of kernel -> (H_out, W_out)
+response = np.tensordot(patches, kernel, axes=([2, 3], [0, 1]))
+check    = np.einsum('hwij,ij->hw', patches, kernel)
+
+print("response shape:", response.shape)           # (4, 5)
+print("matches einsum:", np.allclose(response, check))  # True
+```
+
+Notice that `axes=2` gives the exact same `(4, 5)` result here because `(2, 3)` are the last two axes of `patches` and `(0, 1)` are the first two axes of `kernel`. In [Chapter 12](12%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md), we will see how `sliding_window_view` produces that `(H_out, W_out, kH, kW)` `patches` tensor from a raw 2D image **without copying a single pixel** — turning this one-liner into a complete zero-copy 2D cross-correlation!
 
 ## Essential `np.linalg`: norms and linear solves
 
@@ -156,6 +221,54 @@ print(np.allclose(A @ x, b))                      # True
 *(Note: `np.allclose(a, b)` checks whether two floating-point arrays agree within a small rounding tolerance, avoiding brittle exact `==` checks.)*
 
 **Why `np.linalg.solve(A, b)` beats `np.linalg.inv(A) @ b`:** explicitly inverting `A` performs roughly 3× more floating-point work and amplifies rounding error when `A` is poorly conditioned. `solve` uses direct LU factorization to compute `x` without ever building $A^{-1}$.
+
+## Matrix decompositions — Thin SVD and PCA
+
+Every rectangular matrix $X \in \mathbb{R}^{N \times D}$ factors via **Singular Value Decomposition (SVD)** as $X = U \operatorname{diag}(S) V^\top$, where $U$ and $V$ have orthonormal columns and $S \ge 0$ holds singular values sorted largest to smallest.
+
+The critical practical detail is **`full_matrices=False`** (thin / economy SVD). On a fat matrix of shape `(40, 1500)` (`N = 40` samples, `D = 1,500` features, rank at most $r = \min(N, D) = 40$):
+
+- `full_matrices=True` (NumPy's default!) allocates a complete `1500 × 1500` matrix `Vt` (`18.0 MB` in `float64`) — `1,460` rows of which are unused null-space basis vectors! On `D = 50,000`, that wastes `20 GB`.
+- `full_matrices=False` returns only the `r = 40` active singular vectors: `U` `(40, 40)`, `S` `(40,)`, `Vt` `(40, 1500)` (`480 KB` — **37.5× smaller**) with the exact same reconstruction `(U * S) @ Vt`.
+
+Here is a complete, production-clean **PCA / low-rank projection** built directly from thin SVD:
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(0)
+X = rng.normal(size=(40, 1500))                    # (N=40, D=1500) fat data matrix
+X_c = X - X.mean(axis=0, keepdims=True)            # center each feature column
+
+# Compare full vs thin SVD shapes and memory
+U_f, S_f, Vt_f = np.linalg.svd(X_c, full_matrices=True)
+U,   S,   Vt   = np.linalg.svd(X_c, full_matrices=False)
+
+print("full Vt:", Vt_f.shape, f"({Vt_f.nbytes / 1e6:.1f} MB)")  # (1500, 1500) (18.0 MB)
+print("thin Vt:", Vt.shape,   f"({Vt.nbytes / 1e3:.0f} KB)")    # (40, 1500)   (480 KB)
+
+# Top-k PCA projection & explained variance ratio (with zero-variance guard)
+k = 5
+components = Vt[:k]                                # (k, D) top-k principal directions
+projected  = U[:, :k] * S[:k]                      # (N, k) == X_c @ components.T
+X_low_rank = projected @ components                # (N, D) rank-k reconstruction
+explained_ratio = (S ** 2) / np.maximum((S ** 2).sum(), 1e-12)
+
+print("proj matches X_c @ V_k:", np.allclose(projected, X_c @ components.T))  # True
+print("exact full recon      :", np.allclose((U * S) @ Vt, X_c))              # True
+print("top-5 explained var   :", round(float(explained_ratio[:k].sum()), 4))  # 0.1643
+```
+
+Notice `projected = U[:, :k] * S[:k]`: broadcasting `S[:k]` of shape `(k,)` across `(N, k)` scales each column without ever building a diagonal matrix `np.diag(S[:k])`, and gives the exact same coordinates as `X_c @ components.T` without an extra matrix multiply!
+
+Beyond SVD, four specialized `np.linalg` routines cover almost every remaining numerical linear algebra need:
+
+| Routine | When to use | Input requirement | Returns |
+| --- | --- | --- | --- |
+| `np.linalg.eigh(A)` | Eigenvalues/vectors of covariance or Laplacian matrices | Symmetric / Hermitian (`A == A.T`) | Real sorted eigenvalues `w`, orthonormal `V` (`faster & stabler than eig`) |
+| `np.linalg.qr(A)` | Orthonormalizing columns, Gram-Schmidt, least squares | Any `(M, N)` matrix | Orthonormal `Q` and upper-triangular `R` (`A == Q @ R`) |
+| `np.linalg.lstsq(A, b, rcond=None)` | Over- or under-determined linear regression $\min_x \|Ax - b\|_2$ | Any `(M, N)` matrix `A`, RHS `b` | `(x, residuals, rank, singular_values)` |
+| `np.linalg.cholesky(A)` | Fast sampling $\mathcal{N}(\mu, \Sigma)$ & SPD linear solves | Symmetric positive-definite (`A ≻ 0`) | Lower-triangular `L` with `A == L @ L.T` (~2× faster than LU) |
 
 ## Closing the Chapter 06 memory loop: fast pairwise distances
 
@@ -206,7 +319,8 @@ For `N = M = 1000, D = 768` in `float32`, the peak intermediate drops from **`3.
 
 1. **Calling `.T` on a 3D batch tensor:** For `K` of shape `(2, 5, 4)`, `K.T` reverses **all** axes to `(4, 5, 2)` instead of swapping only the last two to `(2, 4, 5)`. Use `K.swapaxes(-1, -2)` (or `np.einsum('btd,bsd->bts', Q, K)` so you never have to remember which axes to transpose!).
 2. **Using `*` when you meant `@` on square matrices:** Both `U * V` and `U @ V` succeed silently with shape `(N, N)`. Always check whether you want cell-by-cell multiplication or a summed inner contraction.
-3. **Forgetting to cast integers before squaring:** If `A` and `B` are `uint8` pixel values, `A ** 2` wraps modulo 256 before summing. Cast to `float64` or `float32` *before* arithmetic.
+3. **Leaving `optimize=False` in multi-tensor `einsum` or `full_matrices=True` in `svd`:** Both are NumPy's defaults, and both can silently blow up FLOPs or memory on large shapes. Always pass `optimize=True` for 3+ `einsum` operands and `full_matrices=False` for rectangular SVD unless you specifically need the full orthogonal null space.
+4. **Forgetting to cast integers before squaring:** If `A` and `B` are `uint8` pixel values, `A ** 2` wraps modulo 256 before summing. Cast to `float64` or `float32` *before* arithmetic.
 
 ## Check your understanding
 
@@ -230,15 +344,24 @@ Predict before revealing each answer.
 > [!example]- Reveal answer
 > `K.T` has shape `(4, 3, 2)`. In `Q @ K.T`, the batch axes `2` and `4` are incompatible (and the inner axes `4` vs `3` also mismatch), raising a `ValueError`. Fix it with `Q @ K.swapaxes(-1, -2)` (giving `(2, 3, 3)`) or `np.einsum('btd,bsd->bts', Q, K)`.
 
+> [!question] Exercise 4 — Thin SVD shapes and `tensordot` axes
+> 1. If `X` has shape `(2000, 12)` (`float64`), what are the shapes of `U, S, Vt` from `np.linalg.svd(X, full_matrices=False)` vs `full_matrices=True`?
+> 2. Given `patches` `(10, 12, 3, 3)` and `kernels` `(8, 3, 3)` (`8` output filters), what is the output shape of `np.tensordot(patches, kernels, axes=([2, 3], [1, 2]))`?
+
+> [!example]- Reveal answer
+> 1. With `full_matrices=False`: `U` `(2000, 12)`, `S` `(12,)`, `Vt` `(12, 12)` (`U` is `192 KB`). With `full_matrices=True`: `U` `(2000, 2000)` (`32 MB` — 166× larger!), `S` `(12,)`, `Vt` `(12, 12)`.
+> 2. `(10, 12, 8)`. Axes `(2, 3)` of `patches` (`(3, 3)`) contract against axes `(1, 2)` of `kernels` (`(3, 3)`), leaving the uncontracted axes of `patches` `(10, 12)` followed by the uncontracted axis of `kernels` `(8,)`.
+
 ## Key takeaways
 
 > [!summary] Mental model capsule
 > - `*` multiplies aligned cells; `@` multiplies and sums over a shared inner axis (`(M, K) @ (K, N) → (M, N)`).
 > - On 3D+ arrays, `@` broadcasts leading batch axes and contracts the last two — use `.swapaxes(-1, -2)`, never `.T`, to transpose matrices inside a batch.
-> - `np.einsum` turns named coordinates directly into code: letters kept on the right survive; letters dropped are summed away.
-> - Use `np.linalg.solve(A, b)` instead of `np.linalg.inv(A) @ b` for speed and numerical stability.
+> - `np.einsum` turns named coordinates directly into code: pass `optimize=True` (and inspect with `np.einsum_path`) whenever contracting 3+ tensors.
+> - `np.tensordot(A, B, axes=...)` contracts arbitrary axis pairs cleanly — ideal for matching `(H_out, W_out, kH, kW)` patches against `(kH, kW)` kernels.
+> - Use `np.linalg.solve` over `inv(A) @ b`, `np.linalg.svd(..., full_matrices=False)` for thin SVD / PCA, and `eigh`/`qr`/`lstsq`/`cholesky` when structure applies.
 > - Expanding $\|a - b\|^2 = \|a\|^2 + \|b\|^2 - 2 a^\top b$ collapses `O(N·M·D)` pairwise broadcast memory to `O(N·M)`, provided you clamp negative floating-point roundoff with `np.maximum(..., 0.0)`.
 
 ---
 
-[← Previous: 09. Fancy Indexing, Gathering, and Scattering](09%20-%20Fancy%20Indexing,%20Gathering,%20and%20Scattering.md) · [↑ Course Roadmap](index.md) · [Next: 11. Under the Hood — Strides and Memory Layout →](11%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md)
+[← Previous: 10. Sorting, Partitioning, Searching, and Unique Values](10%20-%20Sorting,%20Partitioning,%20Searching,%20and%20Unique%20Values.md) · [↑ Course Roadmap](index.md) · [Next: 12. Under the Hood — Strides and Memory Layout →](12%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md)

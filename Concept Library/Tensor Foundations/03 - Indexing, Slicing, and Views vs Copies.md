@@ -158,6 +158,48 @@ independent[0] = 999
 original                                 # array([10, 20, 30, 40, 50])  <-- untouched!
 ```
 
+### Shifted-slice neighbor stencils
+
+Because basic slices are zero-copy views, you can align every element with its left, right, up, or down neighbors simply by shifting the slice endpoints — no loops and no intermediate copies of the grid!
+
+In 1D, the central difference `x[i + 1] - x[i - 1]` for every interior position `i` lines up `x[2:]` (right neighbors) against `x[:-2]` (left neighbors):
+
+```python
+import numpy as np
+
+x = np.array([10, 12, 15, 21, 30])   # shape (5,)
+right_nbr = x[2:]                    # array([15, 21, 30]), shape (3,) — view
+left_nbr = x[:-2]                    # array([10, 12, 15]), shape (3,) — view
+
+central_diff = right_nbr - left_nbr  # array([ 5,  9, 15]), shape (3,)
+np.shares_memory(x, right_nbr)       # True
+```
+
+The exact same idea scales to 2D grids (such as image filters or cellular automata). Every interior cell `Z[1:-1, 1:-1]` aligns cleanly with its four cardinal neighbors, and writing into a fresh `np.zeros_like(Z)` avoids overwriting `Z` while its neighbors are still being read:
+
+```python
+import numpy as np
+
+Z = np.array([
+    [0,  1,  2, 0],
+    [1, 10, 20, 1],
+    [2, 30, 40, 2],
+    [0,  1,  2, 0],
+])                                   # shape (4, 4)
+
+out = np.zeros_like(Z)               # fresh buffer so Z stays untouched
+out[1:-1, 1:-1] = (
+    Z[:-2,  1:-1]                    # up neighbors,    shape (2, 2)
+    + Z[2:,   1:-1]                  # down neighbors,  shape (2, 2)
+    + Z[1:-1, :-2]                   # left neighbors,  shape (2, 2)
+    + Z[1:-1, 2:]                    # right neighbors, shape (2, 2)
+)
+# out[1:-1, 1:-1] -> array([[52, 53],
+#                           [53, 54]])
+```
+
+Trace `out[1, 1]` (the cell originally holding `10`): up `1` + down `30` + left `1` + right `20` = `52`. All four neighbor slices are zero-copy views into `Z` of matching shape `(2, 2)`.
+
 ## Common pitfalls
 
 ### 1. Assuming slices behave like Python lists
@@ -209,6 +251,7 @@ Picking a single row with `A[0]` drops the shape from `(3, 4)` to `(4,)`. If dow
 > - **Integer index → fixes coordinate and drops axis.** **Slice (`start:stop:step`) → keeps axis.**
 > - Ellipsis `...` fills in as many `:` slices as needed to reach the remaining axes.
 > - Basic slicing returns a **view** sharing the original buffer; call `.copy()` whenever you need independent data, and check sharing with `np.shares_memory(a, b)`.
+> - Shifted slices (e.g., `x[2:] - x[:-2]` or 2D interior stencils into `np.zeros_like(Z)`) align neighboring elements with zero copies.
 
 ---
 

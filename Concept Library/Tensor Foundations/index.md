@@ -8,7 +8,7 @@ status: Ready
 tags:
   - numpy
   - tensors
-description: A sequential 12-chapter course that builds NumPy fundamentals from first principles — one mental model at a time.
+description: A sequential 13-chapter course that builds NumPy fundamentals from first principles — one mental model at a time.
 publish: true
 ---
 
@@ -17,11 +17,11 @@ publish: true
 
 ## How to read this track
 
-This course is designed to be read **in order from Chapter 01 to Chapter 12**. Every chapter introduces one core mental model and uses **only** concepts already taught in earlier chapters — no surprise syntax, no sudden leaps.
+This course is designed to be read **in order from Chapter 01 to Chapter 13**. Every chapter introduces one core mental model and uses **only** concepts already taught in earlier chapters — no surprise syntax, no sudden leaps.
 
 - **Predict before revealing.** Every chapter includes short exercises with collapsed answers. Write down your predicted shape and one sample value before opening the reveal.
 - **Name the axes.** Whenever you work with 2D or 3D arrays, label what each axis represents (rows, columns, batches, tokens, features) before choosing an operation.
-- **Explore the interactive labs.** Chapters 03, 06, 07, 08, 09, 11, and 12 embed interactive visual labs that expose one mechanism at a time — ending with the full 5-tab sandbox in the capstone.
+- **Explore the interactive labs.** Chapters 03, 06, 07, 08, 09, 12, and 13 embed interactive visual labs that expose one mechanism at a time — ending with the full 5-tab sandbox in the capstone.
 
 ---
 
@@ -46,22 +46,23 @@ Learn to reshape grids without corrupting data, align mismatched shapes by coord
 | [**06. Broadcasting**](06%20-%20Broadcasting.md) | Right-to-left shape alignment as coordinate-dependent reuse; designing broadcasts backwards from equations; silent square-matrix bugs and memory costs. |
 | [**07. Reductions, Axis, and Keepdims**](07%20-%20Reductions,%20Axis,%20and%20Keepdims.md) | The named `axis` disappears; `keepdims=True` bridges reductions back to broadcasting; `axis=-1`, empty reductions, and `initial=`. |
 
-### Stage III — Selection & Contraction
-Master the three distinct ways to mask data safely, gather and scatter with integer index arrays, and contract shared axes with `@` and `einsum`.
+### Stage III — Selection, Ordering & Contraction
+Master the three distinct ways to mask data safely, gather and scatter with integer index arrays, sort/partition/search along axes, and contract shared axes with `@`, `einsum`, `tensordot`, and thin SVD.
 
 | Chapter | Core mental model |
 | --- | --- |
-| [**08. Boolean Masking, np.where, and Safe Computation**](08%20-%20Boolean%20Masking,%20np.where,%20and%20Safe%20Computation.md) | Extract (`X[m]`) vs conditional select (`np.where`) vs masked reduction (`where=`); avoiding `0 * NaN` and uninitialized `out=` pitfalls. |
+| [**08. Boolean Masking, np.where, and Safe Computation**](08%20-%20Boolean%20Masking,%20np.where,%20and%20Safe%20Computation.md) | Extract (`X[m]`) vs conditional select (`np.where`) vs masked reduction (`where=`); causal triangular masks; avoiding `0 * NaN` and uninitialized `out=` pitfalls. |
 | [**09. Fancy Indexing, Gathering, and Scattering**](09%20-%20Fancy%20Indexing,%20Gathering,%20and%20Scattering.md) | Paired gather vs slice+fancy vs Cartesian grid (`np.ix_`); copy semantics; empty-sequence guards; duplicate-index scatter bugs (`np.add.at`, `bincount`). |
-| [**10. Linear Algebra and Tensor Contractions**](10%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md) | Dot products, matrix and batched `@`, `np.einsum` axis naming, `np.linalg.norm`/`solve`, and rewriting pairwise distances to avoid memory blowups. |
+| [**10. Sorting, Partitioning, Searching, and Unique Values**](10%20-%20Sorting,%20Partitioning,%20Searching,%20and%20Unique%20Values.md) | `sort`/`argsort`, linear-time top-$k$ (`argpartition`), N-D `take_along_axis`/`put_along_axis`, binary search (`searchsorted`), and `unique`/`isin`. |
+| [**11. Linear Algebra and Tensor Contractions**](11%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md) | Batched `@`, `np.einsum` contraction order (`einsum_path`), `np.tensordot`, `np.linalg.norm`/`solve`, thin `svd`, and memory-safe pairwise distances. |
 
 ### Stage IV — Mastery & Synthesis
-Peek beneath the hood to see how strides make views and broadcasting O(1), then compose every skill into three real-world ML/scientific routines.
+Peek beneath the hood to see how strides make views, broadcasting, and sliding windows O(1), then compose every skill into production-safe ML/scientific routines.
 
 | Chapter | Core mental model |
 | --- | --- |
-| [**11. Under the Hood — Strides and Memory Layout**](11%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) | Byte-stride arithmetic, C vs Fortran contiguity, zero-stride broadcasting, negative-stride reversals, and when `reshape` must copy. |
-| [**12. Capstone — Putting All Fundamentals Together**](12%20-%20Capstone%20-%20Putting%20All%20Fundamentals%20Together.md) | Stable softmax & cross-entropy, fast pairwise distances, production-safe `masked_sequence_pool`, full 5-tab lab, cheat sheet, and mastery self-test. |
+| [**12. Under the Hood — Strides and Memory Layout**](12%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) | Byte-stride arithmetic, C vs Fortran contiguity, zero-stride broadcasting, negative-stride reversals, `sliding_window_view`/`as_strided`, and when `reshape` must copy. |
+| [**13. Capstone — Putting All Fundamentals Together**](13%20-%20Capstone%20-%20Putting%20All%20Fundamentals%20Together.md) | Stable softmax & cross-entropy, fast pairwise distances, production-safe `masked_sequence_pool`, full 5-tab lab, cheat sheet, and mastery self-test. |
 
 ---
 

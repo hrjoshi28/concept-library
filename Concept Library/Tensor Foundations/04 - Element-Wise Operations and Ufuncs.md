@@ -54,7 +54,7 @@ temps_f = temps_c * 1.8 + 32.0
 
 *(Applying a scalar to an array is the simplest special case of **broadcasting** — we will learn the full multi-axis rule in Chapter 06.)*
 
-Notice a key habit: **multiplication `*` is ALWAYS element-wise** in NumPy, even for 2D matrices (`A * B` multiplies matching cells `A[i, j] * B[i, j]`, NOT matrix multiplication — matrix multiplication has its own operator, taught in Chapter 10).
+Notice a key habit: **multiplication `*` is ALWAYS element-wise** in NumPy, even for 2D matrices (`A * B` multiplies matching cells `A[i, j] * B[i, j]`, NOT matrix multiplication — matrix multiplication has its own operator, taught in Chapter 11).
 
 ## Element-wise comparisons and Boolean operators (`&`, `|`, `~`)
 
@@ -125,6 +125,40 @@ np.minimum(a, b)   # array([3, 4, 2]) -> element-wise smaller value
 ```
 
 Notice the naming: `np.maximum(a, b)` compares **two inputs cell by cell** and keeps the shape. (Collapsing *one* array down to its single largest number is a reduction, which we cover in Chapter 07.)
+
+### Sign, rounding, and high-precision ufuncs
+
+Three more element-wise ufuncs handle signs and integer boundaries cleanly:
+
+```python
+import numpy as np
+
+v = np.array([-2.3, -1.5, 0.0, 1.2, 2.9])
+np.sign(v)    # array([-1., -1.,  0.,  1.,  1.])
+np.floor(v)   # array([-3., -2.,  0.,  1.,  2.])  -> round down toward -inf
+np.ceil(v)    # array([-2., -1.,  0.,  2.,  3.])  -> round up toward +inf
+```
+
+When working with very small or very large numbers in floating point, naive formulas lose accuracy or overflow. NumPy provides dedicated numerically stable ufuncs:
+- **`np.log1p(x)`** computes $\ln(1 + x)$ accurately for tiny $x$ (where `1.0 + x` loses digits to rounding).
+- **`np.expm1(x)`** computes $e^x - 1$ accurately for tiny $x$ (avoiding catastrophic cancellation when $e^x \approx 1$).
+- **`np.logaddexp(a, b)`** computes $\ln(e^a + e^b)$ without overflowing even when $a$ or $b$ is huge.
+
+```python
+import numpy as np
+
+tiny = np.array([1e-12])
+np.log(1.0 + tiny)             # array([1.0000889e-12])  <- lost ~12 digits!
+np.log1p(tiny)                 # array([1.e-12])         <- full float64 precision
+
+np.exp(tiny) - 1.0             # array([1.0000889e-12])  <- cancellation error
+np.expm1(tiny)                 # array([1.e-12])         <- full float64 precision
+
+# Overflow-safe log(exp(a) + exp(b)): np.exp(1000.0) overflows to inf!
+big_a = np.array([1000.0])
+big_b = np.array([1000.0])
+np.logaddexp(big_a, big_b)     # array([1000.69314718])  -> 1000 + ln(2), no inf!
+```
 
 ## IEEE-754 special floats: `NaN` and `inf`
 
@@ -209,7 +243,8 @@ On a `bool` array, `~mask` flips `True` ↔ `False`. On an **integer** array, `~
 ## Key takeaways
 
 > [!summary] Mental model capsule
-> - Arithmetic (`+`, `-`, `*`, `/`, `**`), comparisons (`<`, `==`, ...), and ufuncs (`exp`, `log`, `sqrt`, `abs`, `clip`, `maximum`) operate **element by element** in compiled C and return new arrays.
+> - Arithmetic (`+`, `-`, `*`, `/`, `**`), comparisons (`<`, `==`, ...), and ufuncs (`exp`, `log`, `sqrt`, `abs`, `clip`, `maximum`, `sign`, `floor`, `ceil`) operate **element by element** in compiled C and return new arrays.
+> - Use `np.log1p`, `np.expm1`, and `np.logaddexp` to avoid catastrophic cancellation on tiny inputs and overflow on large exponentials.
 > - Combine Boolean arrays with **`&`, `|`, `~`** (never `and`, `or`, `not`), and always wrap each comparison in parentheses: `(x > 0) & (x < 10)`.
 > - Never compare against `np.nan` with `==` or `!=` — always use `np.isnan`, `np.isinf`, or `np.isfinite`.
 > - `0.0 * np.nan` and `0.0 * np.inf` both evaluate to `nan`, never `0.0`.

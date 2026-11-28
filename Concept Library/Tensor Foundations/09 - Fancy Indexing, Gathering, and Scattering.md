@@ -243,4 +243,4 @@ Predict before revealing each answer.
 
 ---
 
-[← Previous: 08. Boolean Masking, np.where, and Safe Computation](08%20-%20Boolean%20Masking,%20np.where,%20and%20Safe%20Computation.md) · [↑ Course Roadmap](index.md) · [Next: 10. Linear Algebra and Tensor Contractions →](10%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md)
+[← Previous: 08. Boolean Masking, np.where, and Safe Computation](08%20-%20Boolean%20Masking,%20np.where,%20and%20Safe%20Computation.md) · [↑ Course Roadmap](index.md) · [Next: 10. Sorting, Partitioning, Searching, and Unique Values →](10%20-%20Sorting,%20Partitioning,%20Searching,%20and%20Unique%20Values.md)

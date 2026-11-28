@@ -43,6 +43,17 @@ print(scores.var())    # 6.916666666666667
 print(scores.std())    # 2.6299556396765835
 ```
 
+> [!note] Population (`ddof=0`) vs sample (`ddof=1`) variance and standard deviation
+> By default, NumPy's `var()` and `std()` use **`ddof=0`** (population formula, dividing by $N$), whereas statistics textbooks and pandas often default to **`ddof=1`** (sample formula with Bessel's correction, dividing by $N - 1$). Pass `ddof=1` explicitly whenever you want the unbiased sample estimate:
+> ```python
+> import numpy as np
+>
+> x = np.array([2.0, 4.0, 6.0])
+> print(x.var())          # 2.6666666666666665  (ddof=0: divides by N = 3)
+> print(x.var(ddof=1))    # 4.0                 (ddof=1: divides by N - 1 = 2)
+> print(x.std(ddof=1))    # 2.0
+> ```
+
 Boolean arrays have two essential reductions of their own — `any` and `all`:
 
 ```python
@@ -122,14 +133,16 @@ Open the lab below, which uses our `(2, 3, 2)` token batch `X` (where Batch 0 Sl
 
 [Open the reduction lab](../Media/NumPy/tensor-lab.htm#reduce-only)
 
-## `argmin`, `argmax`, and `cumsum`
+## `argmin`, `argmax`, `unravel_index`, `cumsum`, and `diff`
 
-Three close cousins of reductions show up constantly:
+Four close cousins of reductions show up constantly:
 
 1. **`argmin` / `argmax`** return the **position** (integer index) of the smallest or largest value rather than the value itself.
    - With `axis=None` (default), NumPy flattens the array in C-order and returns a **single flat index**!
    - With `axis=k`, it returns the index **along axis `k`**, collapsing axis `k` just like `min`/`max`.
-2. **`cumsum`** computes a running (cumulative) total along an axis, so it **preserves the array's shape** when `axis` is given.
+2. **`np.unravel_index(flat_idx, shape)`** converts a flat C-order index from `argmax()` / `argmin()` straight back into multi-dimensional `(row, col, ...)` coordinates.
+3. **`cumsum`** computes a running (cumulative) total along an axis, so it **preserves the array's shape** when `axis` is given.
+4. **`np.diff`** computes adjacent differences `a[i + 1] - a[i]` along an axis, shrinking that axis's length by `1`.
 
 ```python
 import numpy as np
@@ -137,7 +150,10 @@ import numpy as np
 scores = np.array([[2, 9, 6],
                    [8, 5, 7]])        # shape (2, 3)
 
-print(scores.argmax())                # 1      (flat C-order index of 9)
+flat_idx = scores.argmax()            # 1 (flat C-order index of 9)
+row, col = np.unravel_index(flat_idx, scores.shape)
+print(flat_idx, (int(row), int(col)), scores[row, col])  # 1 (0, 1) 9
+
 print(scores.argmax(axis=0))          # [1 0 1] (which row wins each col)
 print(scores.argmax(axis=1))          # [1 0]   (which col wins each row)
 print(scores.argmin(axis=1))          # [0 1]   (which col is smallest in each row)
@@ -145,9 +161,33 @@ print(scores.argmin(axis=1))          # [0 1]   (which col is smallest in each r
 print(scores.cumsum(axis=1))          # shape (2, 3) — running row totals
 # [[ 2 11 17]
 #  [ 8 13 20]]
+
+print(np.diff(scores, axis=1))        # shape (2, 2) — adjacent column differences
+# [[ 7 -3]
+#  [-3  2]]
 ```
 
-Trace `scores.argmax(axis=1)`: row 0 is `[2, 9, 6]` (max at column `1`), row 1 is `[8, 5, 7]` (max at column `0`), so the result is `[1, 0]`.
+Trace `scores.argmax(axis=1)`: row 0 is `[2, 9, 6]` (max at column `1`), row 1 is `[8, 5, 7]` (max at column `0`), so the result is `[1, 0]`. And when you need the global winner's `(row, col)` coordinates instead of its flat index `1`, `np.unravel_index(flat_idx, scores.shape)` hands back `(0, 1)` directly.
+
+### Order-statistic reductions: `np.median` and `np.percentile`
+
+Unlike `mean`, **`np.median`** and **`np.percentile`** summarize an array by rank order (making them robust to extreme outliers), and they follow the exact same `axis=` and `keepdims=` rules:
+
+```python
+import numpy as np
+
+# Note the extreme outlier 100.0 in column 0
+data = np.array([[ 1.0, 10.0],
+                 [ 2.0, 20.0],
+                 [ 3.0, 30.0],
+                 [100.0, 40.0]])             # shape (4, 2)
+
+print(np.median(data, axis=0))               # [ 2.5 25. ] — unaffected by 100.0
+print(np.percentile(data, [25, 50, 75], axis=0))
+# [[ 1.75 17.5 ]
+#  [ 2.5  25.  ]
+#  [27.25 32.5 ]]
+```
 
 ## `keepdims=True`: the bridge back to broadcasting
 
@@ -281,7 +321,8 @@ Predict each answer before opening the reveal.
 > - Write the desired output coordinates first; whichever axis is missing is the `axis=` you pass to the reduction.
 > - `axis=None` collapses everything to a scalar; `axis=-1` collapses the last axis; a tuple like `axis=(0, 1)` collapses multiple axes at once.
 > - Pass `keepdims=True` whenever a reduction result will be broadcast back against the input array (centering, z-score, max-shift).
-> - `argmin`/`argmax` return a flat C-order index when `axis=None`, and per-axis indices when `axis=k`.
+> - Remember `var`/`std` default to population (`ddof=0`); pass `ddof=1` for sample variance/std. Use `np.median` / `np.percentile` for outlier-robust order statistics.
+> - `argmin`/`argmax` return a flat C-order index when `axis=None` — convert it back to coordinates with `np.unravel_index(idx, arr.shape)`. `cumsum` keeps shape while `np.diff` shrinks the chosen axis by `1`.
 > - `min`/`max` on empty arrays require an explicit identity via `initial=` (`-np.inf` / `np.inf`), and standard reductions propagate `NaN`.
 
 ---

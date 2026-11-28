@@ -167,6 +167,83 @@ Just like extraction, masked assignment matches the leading axes `(B, T)` withou
 | `X.sum(axis=1, where=valid[..., None])` | Which cells enter the reduction | `(B, D)` | **Yes** |
 | `np.divide(a, b, where=m, out=out)` *(see Pitfall 2 below)* | Which cells are computed and written | shape of `out` | **Yes** |
 
+### Building a causal upper-triangular mask
+
+Alongside sequence-length masks, another ubiquitous 2D mask is a **causal mask** (used in autoregressive sequence models), where position `i` may only look at positions `j <= i` and must ignore future positions `j > i`. Combine Chapter 02's `np.triu(..., k=1)` with `np.where` to mask future scores to `-np.inf`:
+
+```python
+import numpy as np
+
+T = 4
+scores = np.arange(16, dtype=np.float64).reshape(T, T)
+
+# Strict upper triangle (k=1): True where j > i (future positions)
+future = np.triu(np.ones((T, T), dtype=bool), k=1)
+causal_scores = np.where(future, -np.inf, scores)
+
+print(future)
+# [[False  True  True  True]
+#  [False False  True  True]
+#  [False False False  True]
+#  [False False False False]]
+print(causal_scores)
+# [[  0. -inf -inf -inf]
+#  [  4.   5. -inf -inf]
+#  [  8.   9.  10. -inf]
+#  [ 12.  13.  14.  15.]]
+```
+
+Setting masked logits to `-np.inf` ensures that `np.exp(-np.inf)` evaluates cleanly to `0.0` (giving future positions zero weight in softmax), while keeping every allowed cell `j <= i` untouched.
+
+### 1-arg `np.where` vs 3-arg `np.where` (plus `nonzero` and `argwhere`)
+
+`np.where` has **two completely different call forms** — never confuse them:
+- **3-arg `np.where(cond, a, b)`** chooses **values** cell by cell and returns an array of the broadcast grid shape.
+- **1-arg `np.where(cond)`** (exact alias for **`np.nonzero(cond)`**) returns a **tuple of 1D coordinate arrays** — one per axis — listing every position where `cond` is `True`.
+- **`np.argwhere(cond)`** stacks those same coordinates into a single `(K, ndim)` 2D array (one coordinate tuple per row), convenient for inspecting or iterating over matches.
+
+```python
+import numpy as np
+
+grid = np.array([[10, -2,  5],
+                 [-1,  8, -4]])       # shape (2, 3)
+pos = grid > 0
+
+# 3-arg np.where: pick values, preserve (2, 3) grid shape
+clipped = np.where(pos, grid, 0)      # [[10, 0, 5], [0, 8, 0]]
+
+# 1-arg np.where / np.nonzero: return (row_coords, col_coords) tuple
+rows, cols = np.where(pos)            # identical to np.nonzero(pos)
+print("rows:", rows, "cols:", cols)   # rows: [0 0 1] cols: [0 2 1]
+
+# np.argwhere: stack coordinates as (K, ndim) rows
+coords = np.argwhere(pos)
+print(coords)
+# [[0 0]
+#  [0 2]
+#  [1 1]]
+```
+
+*(In Chapter 09, we will pass coordinate tuples like `(rows, cols)` straight into `grid[rows, cols]` for multi-dimensional fancy indexing.)*
+
+### Multi-branch conditions: `np.select`
+
+When you have **three or more branches** (`if / elif / elif / else`), nesting multiple `np.where` calls gets hard to read. Use **`np.select(condlist, choicelist, default=...)`** instead — NumPy checks conditions in order and picks the **first** matching choice, falling back to `default` when none match:
+
+```python
+import numpy as np
+
+x = np.array([-5.0, 2.0, 10.0, 25.0])
+out = np.select(
+    condlist=[x < 0.0, x < 10.0, x < 20.0],
+    choicelist=[0.0, x * 0.5, x],
+    default=20.0,
+)
+print(out)   # [ 0.  1. 10. 20.]
+```
+
+Notice that `2.0` satisfies both `x < 10.0` and `x < 20.0`, and `np.select` cleanly takes the **first** match (`x * 0.5 = 1.0`).
+
 ## Safe division for variable sequence lengths
 
 Now turn our masked sum `(B, D)` into a **masked mean** `(B, D)` — safely handling **both** empty sequences (`length == 0`) **and** `float32` precision:
@@ -276,8 +353,9 @@ Predict each answer before opening the reveal.
 ## Key takeaways
 
 > [!summary] Mental model capsule
-> - Represent validity with a separate Boolean mask (e.g., `np.arange(T)[None, :] < lengths[:, None]`), never by overloading magic numbers.
-> - Pick the mask operation by desired shape: `X[valid]` packs valid items into a copy (no mask broadcast); `np.where` keeps the full grid (broadcasts); `X.sum(..., where=...)` collapses an axis over valid cells only (broadcasts).
+> - Represent validity with a separate Boolean mask (e.g., `np.arange(T)[None, :] < lengths[:, None]` or causal `np.triu(np.ones((T, T), dtype=bool), k=1)`), never by overloading magic numbers.
+> - Pick the mask operation by desired shape: `X[valid]` packs valid items into a copy (no mask broadcast); 3-arg `np.where(cond, a, b)` (or multi-branch `np.select`) keeps the full grid (broadcasts); `X.sum(..., where=...)` collapses an axis over valid cells only (broadcasts).
+> - Distinguish 3-arg `np.where(cond, a, b)` (select values) from 1-arg `np.where(cond)` / `np.nonzero(cond)` (tuple of coordinate arrays) and `np.argwhere(cond)` (`(K, ndim)` coordinate rows).
 > - Never use `X * valid` when invalid cells can contain `NaN` or `inf` (`0.0 * NaN == NaN`, `0.0 * inf == NaN`).
 > - For variable-length means, divide by `np.maximum(lengths, 1)[:, None].astype(X.dtype)` to stay safe on empty sequences and preserve `float32`/`float64` dtypes.
 > - Always pass `out=` when using `where=` on a ufunc like `np.divide`, or `False` entries contain uninitialized memory.

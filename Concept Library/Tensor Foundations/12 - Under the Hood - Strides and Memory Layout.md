@@ -1,5 +1,5 @@
 ---
-title: "11. Under the Hood — Strides and Memory Layout"
+title: "12. Under the Hood — Strides and Memory Layout"
 aliases:
   - Under the Hood — Strides and Memory Layout
   - Strides and Memory Layout
@@ -10,18 +10,18 @@ tags:
   - tensors
   - strides
   - memory-layout
-description: Connect logical array shapes to physical 1D byte buffers via strides, contiguity, zero-copy views, and reshape copy semantics.
+description: Connect logical array shapes to physical 1D byte buffers via strides, contiguity, zero-copy views, overlapping sliding windows, and reshape copy semantics.
 publish: true
 ---
 
 > [!abstract] Central idea
-> **Shape is logical; strides are physical.** Every `ndarray` maps a coordinate `(i_0, i_1, ...)` into a flat 1D byte buffer via $\text{offset} = i_0 s_0 + i_1 s_1 + \dots$, making slicing, reversing, transposing, and broadcasting O(1) metadata edits with zero bytes copied.
+> **Shape is logical; strides are physical.** Every `ndarray` maps a coordinate `(i_0, i_1, ...)` into a flat 1D byte buffer via $\text{offset} = i_0 s_0 + i_1 s_1 + \dots$, making slicing, reversing, transposing, broadcasting, and overlapping sliding windows O(1) metadata edits with zero bytes copied.
 >
-> **You will be able to:** compute the byte offset of any coordinate from `.strides`, explain how views (including negative-stride reverses and zero-stride broadcasts) share memory, predict when `reshape` silently copies, and read C vs Fortran contiguity flags.
+> **You will be able to:** compute the byte offset of any coordinate from `.strides`, build zero-copy 1D and 2D overlapping views with `sliding_window_view` (and avoid the non-contiguous `as_strided` pitfall), predict when `reshape` silently copies, and read C vs Fortran contiguity flags.
 
 ## Why this matters
 
-Back in Chapters 03, 05, and 06, we stated three striking facts without proving how NumPy pulls them off: basic slices share memory, `.T` returns a view instantly, and broadcasting reuses values without tiling inputs. All three come from a single two-line data structure inside every `ndarray`: a **1D byte buffer** plus a tuple of **strides**.
+Back in Chapters 03, 05, and 06, we stated three striking facts without proving how NumPy pulls them off: basic slices share memory, `.T` returns a view instantly, and broadcasting reuses values without tiling inputs. All three — plus zero-copy 2D convolution patches — come from a single two-line data structure inside every `ndarray`: a **1D byte buffer** plus a tuple of **strides**.
 
 ## From 2D coordinates to 1D bytes
 
@@ -99,6 +99,92 @@ Switch between **Original**, **Transpose**, **Every second column**, and **Resha
 
 [Open the strides lab](../Media/NumPy/tensor-lab.htm#strides-only)
 
+## Overlapping zero-copy views: `sliding_window_view` and `as_strided`
+
+Zero strides let two coordinates point to the exact same element. **Repeated strides** let *sliding windows* overlap in memory with zero copies!
+
+### 1D rolling windows
+
+Suppose `x` has shape `(N,)` and stride `(s,)`. If we give a 2D view shape `(N - W + 1, W)` and strides `(s, s)`, then coordinate `(i, j)` lands at byte offset:
+
+$$
+i \cdot s + j \cdot s = (i + j) \cdot s \quad \Longleftrightarrow \quad x[i + j]
+$$
+
+`np.lib.stride_tricks.sliding_window_view` builds this exact view safely with full bounds checking:
+
+```python
+import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
+
+x = np.arange(6, dtype=np.int32)               # shape (6,), strides (4,)
+w = sliding_window_view(x, window_shape=3)     # shape (4, 3), strides (4, 4)
+
+print("shape   :", w.shape)                    # (4, 3)  == (N - W + 1, W)
+print("strides :", w.strides)                  # (4, 4)  == (s, s)
+print("shares  :", np.shares_memory(x, w))     # True
+print("windows :\n", w)
+# [[0 1 2]
+#  [1 2 3]
+#  [2 3 4]
+#  [3 4 5]]
+print("rolling mean:", w.mean(axis=-1))        # [1. 2. 3. 4.]
+```
+
+### 2D image patches + Chapter 11 `np.tensordot`
+
+The exact same idea works in 2D: `sliding_window_view(img, (kH, kW))` produces a 4D view of shape `(H_out, W_out, kH, kW)` with strides `(s0, s1, s0, s1)` — zero pixels copied! Pairing it directly with [Chapter 11](11%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md)'s `np.tensordot` gives a clean, zero-copy 2D cross-correlation:
+
+```python
+import numpy as np
+from numpy.lib.stride_tricks import sliding_window_view
+
+img = np.arange(1, 21, dtype=np.float64).reshape(4, 5)
+kernel = np.array([[1., 0., -1.],
+                   [1., 0., -1.],
+                   [1., 0., -1.]])             # (3, 3) vertical edge detector
+
+patches = sliding_window_view(img, kernel.shape)  # (2, 3, 3, 3)
+print("patches shape  :", patches.shape)          # (2, 3, 3, 3)
+print("patches strides:", patches.strides)        # (40, 8, 40, 8) == (s0, s1, s0, s1)
+print("shares memory  :", np.shares_memory(img, patches))  # True
+
+# Chapter 11 contraction over the two kernel axes (2, 3) vs (0, 1):
+conv = np.tensordot(patches, kernel, axes=([2, 3], [0, 1]))  # (2, 3)
+print("conv:\n", conv)
+# [[-6. -6. -6.]
+#  [-6. -6. -6.]]
+print("top-left check:", (img[0:3, 0:3] * kernel).sum() == conv[0, 0])  # True
+```
+
+### Under the hood: `as_strided` and its critical pitfalls
+
+Internally, `sliding_window_view` uses `np.lib.stride_tricks.as_strided(x, shape=..., strides=..., writeable=False)`. Understanding `as_strided` demystifies stride tricks — and exposes two dangerous bugs you must never write:
+
+> [!warning] CRITICAL PITFALL: Always use `x.strides[0]`, NEVER `x.itemsize`, on strided inputs!
+> Suppose `sub = base[::2]` is a stepped slice of `base = np.arange(10, dtype=np.int32)`. Its element width is still `sub.itemsize == 4`, **but its physical step between adjacent elements is `sub.strides[0] == 8`!** Passing `sub.itemsize` to `as_strided` silently reads the *skipped* bytes from `base` without raising any error:
+>
+> ```python
+> import numpy as np
+> from numpy.lib.stride_tricks import as_strided, sliding_window_view
+>
+> base = np.arange(10, dtype=np.int32)
+> sub  = base[::2]                             # [0, 2, 4, 6, 8], itemsize=4, strides=(8,)
+>
+> # BUG: using sub.itemsize (4) reads skipped elements [1, 3] from base!
+> wrong = as_strided(sub, shape=(3, 3), strides=(sub.itemsize, sub.itemsize), writeable=False)
+>
+> # RIGHT: use sub.strides[0] (8) — or just call sliding_window_view(sub, 3)!
+> right = as_strided(sub, shape=(3, 3), strides=(sub.strides[0], sub.strides[0]), writeable=False)
+> safe  = sliding_window_view(sub, 3)
+>
+> print("WRONG (itemsize):\n", wrong)          # [[0 1 2], [1 2 3], [2 3 4]]  <-- corrupted!
+> print("RIGHT (strides) :\n", right)          # [[0 2 4], [2 4 6], [4 6 8]]
+> print("matches safe    :", np.array_equal(right, safe))  # True
+> ```
+>
+> **Why overlapping views must stay read-only (`writeable=False`):** In `right`, `right[0, 1]` and `right[1, 0]` point to the exact same byte address (`sub[1] == 2`). Writing into one window silently mutates neighboring windows (and `base`!), producing order-dependent aliasing bugs. Even worse, `as_strided` performs **zero bounds checking** — a single typo in `shape` or `strides` reads past the buffer into unowned memory or crashes Python. Always prefer `sliding_window_view`, and if you ever drop down to `as_strided`, always pass `writeable=False` and derive strides from `x.strides`.
+
 ## Contiguity, memory order, and when `reshape` must copy
 
 Two memory orders dominate numerical computing:
@@ -139,19 +225,23 @@ Trace *why* `a.T.reshape(6)` had to copy: reading `a.T` in C-order visits values
 
 **Cache-locality intuition:** CPUs fetch RAM in contiguous cache lines (typically 64 bytes). Scanning along the axis with the **smallest stride** (columns in C-order, rows in F-order) uses every byte fetched into cache; stepping across huge strides jumps across cache lines and runs dramatically slower on large arrays.
 
-## Master View vs Copy Reference (Chapters 01–11)
+## Master View vs Copy Reference (Chapters 01–12)
 
 | Operation | Example | View or Copy? | Why |
 | --- | --- | --- | --- |
 | Basic slice / step / reverse | `a[1:3]`, `a[:, ::2]`, `a[:, ::-1]` | **View** | Constant stride + offset edit |
 | Transpose / swapaxes | `a.T`, `a.swapaxes(-1, -2)` | **View** | Permutes `.shape` and `.strides` |
 | `np.broadcast_to` | `np.broadcast_to(v, (2, 3))` | **View (read-only)** | Inserts `0` strides |
+| `sliding_window_view` / `as_strided` | `sliding_window_view(img, (3, 3))` | **View** (keep read-only) | Reuses existing strides for overlapping windows |
+| `np.asarray` | `np.asarray(a, dtype=a.dtype)` | **View if already matching `ndarray` & dtype, else Copy** | Avoids copy when buffer & dtype already match |
 | `a.reshape(...)` | `a.reshape(3, 2)` vs `a.T.reshape(6)` | **View if stride-compatible, else Copy** | Needs uniform byte steps for new C-order |
 | `a.ravel()` | `a.ravel()` vs `a.T.ravel()` | **View if contiguous, else Copy** | Same stride rule as `reshape(-1)` |
 | `a.flatten()` | `a.flatten()` | **Always Copy** | Explicitly allocates a new 1D buffer |
 | `a.astype(...)` | `a.astype(np.float64)` | **Copy** (by default) | Changes byte width / binary format |
 | Boolean extraction | `X[valid]` | **Always Copy** | Irregular selection cannot use constant strides |
 | Fancy integer indexing | `A[rows, cols]`, `a[[0, 2]]` | **Always Copy** | Arbitrary / repeated coordinates |
+| `np.sort` / `np.take_along_axis` | `np.sort(a)`, `np.take_along_axis(a, idx, axis=1)` | **Always Copy** | Reorders or gathers arbitrary per-slice positions (`a.sort()` sorts in place) |
+| `np.pad` | `np.pad(img, 1, mode='constant')` | **Always Copy** | Allocates a larger buffer with border elements |
 | Ufuncs, arithmetic, `@` | `a + b`, `np.exp(a)`, `A @ B` | **New Array** (unless `out=` given) | Computes new values into fresh storage |
 | `concatenate` / `stack` | `np.concatenate([a, b])` | **Always Copy** | Merges separate buffers into one |
 
@@ -159,7 +249,8 @@ Trace *why* `a.T.reshape(6)` had to copy: reading `a.T` in C-order visits values
 
 1. **Assuming `reshape` or `ravel` never copies:** Calling `.T.reshape(-1)` on a 2 GB matrix silently allocates a second 2 GB array. Check `np.shares_memory(orig, res)` whenever memory budget is tight.
 2. **Trying to write into a `broadcast_to` view:** `b[0, 0] = 99` raises `ValueError: assignment destination is read-only`. Call `.copy()` if you genuinely need an independent writable buffer.
-3. **Confusing `a.reshape(3, 2)` with `a.T`:** Both produce shape `(3, 2)`, yet `a.reshape(3, 2)` keeps strides `(8, 4)` (re-chunking the flat buffer into rows `[0, 1], [2, 3], [4, 5]`), whereas `a.T` swaps strides to `(4, 12)` (rows `[0, 3], [1, 4], [2, 5]`).
+3. **Using `x.itemsize` or `writeable=True` in `as_strided`:** On a non-contiguous slice like `base[::2]`, `itemsize` silently reads skipped elements, and mutating overlapping windows corrupts shared elements. Prefer `sliding_window_view`, or derive strides strictly from `x.strides` with `writeable=False`.
+4. **Confusing `a.reshape(3, 2)` with `a.T`:** Both produce shape `(3, 2)`, yet `a.reshape(3, 2)` keeps strides `(8, 4)` (re-chunking the flat buffer into rows `[0, 1], [2, 3], [4, 5]`), whereas `a.T` swaps strides to `(4, 12)` (rows `[0, 3], [1, 4], [2, 5]`).
 
 ## Check your understanding
 
@@ -188,14 +279,21 @@ Predict before revealing each answer.
 > 2. `False` — `a.T` is not C-contiguous, so default C-order `ravel()` must copy.
 > 3. `True` — `a.T` *is* Fortran-contiguous! Walking `a.T` in column-major order reads `[0, 1, 2, 3, 4, 5]` with constant stride `(4,)`, so no copy is needed.
 
+> [!question] Exercise 4 — `sliding_window_view` on a stepped slice
+> Let `base = np.arange(12, dtype=np.float64)` (`itemsize == 8`) and `sub = base[::2]` (length `6`). If `w = np.lib.stride_tricks.sliding_window_view(sub, 4)`, what are `w.shape`, `w.strides`, and `w[1, 2]`?
+
+> [!example]- Reveal answer
+> `sub` has strides `(16,)` (skipping 2 `float64`s = 16 bytes per step) and values `[0., 2., 4., 6., 8., 10.]`. Therefore `w.shape == (6 - 4 + 1, 4) == (3, 4)`, `w.strides == (16, 16)`, and `w[1, 2]` reads `sub[1 + 2] == sub[3] == 6.0` (with zero bytes copied).
+
 ## Key takeaways
 
 > [!summary] Mental model capsule
 > - Every `ndarray` addresses a 1D byte buffer via $\text{offset} = \sum_k i_k s_k$; **shape** is logical, **strides** are physical.
-> - Basic slicing, transposing, reversing (negative stride), and `broadcast_to` (zero stride) are O(1) zero-copy metadata edits.
-> - `reshape` and `ravel` return views **only** when the requested traversal can be expressed with constant strides; otherwise they silently allocate a copy.
-> - C-order puts the smallest stride last (row-major); Fortran-order puts it first (column-major). Verify sharing explicitly with `np.shares_memory`.
+> - Basic slicing, transposing, reversing (negative stride), `broadcast_to` (zero stride), and `sliding_window_view` (repeated stride) are O(1) zero-copy metadata edits.
+> - Combine `sliding_window_view(img, (kH, kW))` with `np.tensordot(..., axes=([2, 3], [0, 1]))` for clean, zero-copy 2D cross-correlation.
+> - Prefer `sliding_window_view` over raw `as_strided`; if you must use `as_strided`, always derive strides from `x.strides` (never `x.itemsize`) and keep `writeable=False`.
+> - `reshape` and `ravel` return views **only** when the requested traversal can be expressed with constant strides; otherwise they silently allocate a copy. Verify sharing explicitly with `np.shares_memory`.
 
 ---
 
-[← Previous: 10. Linear Algebra and Tensor Contractions](10%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md) · [↑ Course Roadmap](index.md) · [Next: 12. Capstone — Putting All Fundamentals Together →](12%20-%20Capstone%20-%20Putting%20All%20Fundamentals%20Together.md)
+[← Previous: 11. Linear Algebra and Tensor Contractions](11%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md) · [↑ Course Roadmap](index.md) · [Next: 13. Capstone — Putting All Fundamentals Together →](13%20-%20Capstone%20-%20Putting%20All%20Fundamentals%20Together.md)

@@ -138,7 +138,7 @@ Notice the bracket-counting shortcut: the number of opening square brackets `[` 
 
 ## The most important shape distinction: `(3,)` vs `(1, 3)` vs `(3, 1)`
 
-Beginners often treat `[1, 2, 3]`, `[[1, 2, 3]]`, and `[[1], [2], [3]]` as "basically the same three numbers." In NumPy, **they have three completely different shapes**, and confusing them causes subtle bugs once we reach broadcasting (Chapter 06) and matrix multiplication (Chapter 10).
+Beginners often treat `[1, 2, 3]`, `[[1, 2, 3]]`, and `[[1], [2], [3]]` as "basically the same three numbers." In NumPy, **they have three completely different shapes**, and confusing them causes subtle bugs once we reach broadcasting (Chapter 06) and matrix multiplication (Chapter 11).
 
 ```python
 import numpy as np

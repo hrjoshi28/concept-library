@@ -87,7 +87,7 @@ print(np.shares_memory(grid, f))  # False (always a fresh copy)
 - **`flatten()`** **always** allocates a brand-new copy. Use it when you plan to edit the 1D result without touching the original.
 
 > [!tip] View or copy?
-> On a freshly created contiguous array, `reshape` usually returns a **view** (`np.shares_memory(flat, grid)` is `True`). In Chapter 11 we will unpack the exact memory rules that determine when `reshape` can be a view and when it must copy.
+> On a freshly created contiguous array, `reshape` usually returns a **view** (`np.shares_memory(flat, grid)` is `True`). In Chapter 12 we will unpack the exact memory rules that determine when `reshape` can be a view and when it must copy.
 
 ## Adding and removing length-1 axes
 
@@ -186,6 +186,32 @@ print(X[1, 2, 3], Y[1, 3, 2])    # 23 23
 
 Check the coordinate trace on that last line: in `Y = np.transpose(X, axes=(0, 2, 1))`, output coordinate `(b, d, t) = (1, 3, 2)` reads `X[1, 2, 3] = 23`. Naming the axes makes every transpose easy to verify in your head.
 
+### 4D axis patterns: split-then-transpose and `NHWC` → `NCHW`
+
+Two 4D axis patterns appear constantly in deep learning and vision code:
+
+1. **Split-then-transpose (multi-head layout):** Given `X` of shape `(B, T, D)` where `D = H * dk` packs `H` attention heads of size `dk`, you **first** `reshape` to split `D` into `(H, dk)`, and **then** `transpose` to move `H` before `T`. Never try `X.reshape(B, H, T, dk)` directly — that scrambles tokens and heads across C-order!
+2. **Image channel layout (`NHWC` → `NCHW`):** Many datasets store images as `(N, H, W, C)` (channels last), while neural-network layers often expect `(N, C, H, W)` (channels first) via `transpose(0, 3, 1, 2)`.
+
+```python
+import numpy as np
+
+# 1. Split-then-transpose: (B=2, T=3, D=8) -> (B=2, H=2, T=3, dk=4)
+B, T, H, dk = 2, 3, 2, 4
+X = np.arange(B * T * H * dk).reshape(B, T, H * dk)   # (2, 3, 8)
+
+X_heads = X.reshape(B, T, H, dk).transpose(0, 2, 1, 3) # (2, 2, 3, 4)
+print(X_heads.shape)                                   # (2, 2, 3, 4)
+# Trace: batch 1, head 1, token 2, dim 3 -> feature index 1*4 + 3 = 7
+print(X_heads[1, 1, 2, 3], X[1, 2, 7])                 # 47 47
+
+# 2. Image layout: NHWC (N=4, H=28, W=28, C=3) -> NCHW (N=4, C=3, H=28, W=28)
+imgs_nhwc = np.zeros((4, 28, 28, 3), dtype=np.float32)
+imgs_nchw = imgs_nhwc.transpose(0, 3, 1, 2)
+print(imgs_nchw.shape)                                 # (4, 3, 28, 28)
+print(np.shares_memory(imgs_nhwc, imgs_nchw))          # True (zero-copy view)
+```
+
 ## Combining and splitting arrays
 
 Now suppose you have **two** arrays and want to join them into one. NumPy has two fundamental combining verbs, and their difference comes down to a single question: **do you want to extend an existing axis, or create a brand-new axis?**
@@ -271,6 +297,42 @@ print([p.tolist() for p in uneven])      # [[0, 1], [2, 3], [4]]
 ```
 
 Pass `axis=` to split a 2D or 3D array along a chosen axis (for example, `np.split(grid, 2, axis=0)` splits rows). Like basic slicing, split results are **views** of the original array.
+
+### Repeating and padding arrays: `np.tile`, `np.repeat`, and `np.pad`
+
+When you genuinely need duplicated values or border padding in a fresh array, three tools cover almost every case:
+
+- **`np.tile(a, reps)`** repeats the **entire array** as a block pattern (`[1, 2, 3]` → `[1, 2, 3, 1, 2, 3]`).
+- **`np.repeat(a, repeats, axis=...)`** repeats **each individual element** (or slice along `axis`) in place (`[1, 2, 3]` → `[1, 1, 2, 2, 3, 3]`).
+- **`np.pad(a, pad_width, mode=...)`** adds borders around an array using `mode="constant"` (default zeros), `mode="edge"` (replicates border values), or `mode="reflect"` (mirrors interior values across the border).
+
+```python
+import numpy as np
+
+v = np.array([1, 2, 3])
+print(np.tile(v, 2))               # [1 2 3 1 2 3] — whole-array tiling
+print(np.repeat(v, 2))             # [1 1 2 2 3 3] — element-wise repetition
+
+# 2D: tile takes a tuple of reps per axis; repeat takes axis=
+M = np.array([[1, 2], [3, 4]])
+print(np.tile(M, (2, 1)).shape)    # (4, 2) — rows: [1,2], [3,4], [1,2], [3,4]
+print(np.repeat(M, 2, axis=0))
+# [[1 2]
+#  [1 2]
+#  [3 4]
+#  [3 4]]
+
+# Padding borders in 1D and 2D (always allocates a fresh copy)
+a = np.array([10, 20, 30])
+print(np.pad(a, (1, 2), mode="constant", constant_values=0))  # [ 0 10 20 30  0  0]
+print(np.pad(a, 2, mode="edge"))                              # [10 10 10 20 30 30 30]
+print(np.pad(a, 2, mode="reflect"))                           # [30 20 10 20 30 20 10]
+
+padded_2d = np.pad(M, pad_width=((1, 1), (1, 1)), mode="constant", constant_values=0)
+print(padded_2d.shape)                                        # (4, 4)
+```
+
+All three (`tile`, `repeat`, and `pad`) allocate a **new copy** in memory. *(In Chapter 06, we will see when broadcasting lets you avoid `np.tile` altogether!)*
 
 ## Common pitfalls
 
@@ -362,8 +424,8 @@ Predict each answer on paper before opening the reveal.
 > - `reshape` preserves the C-order (row-major) stream and re-chunks it into a new shape with the same `.size`; use `-1` to infer one dimension.
 > - `ravel()` returns a 1D view when possible; `flatten()` always returns a copy.
 > - `None` (`np.newaxis`) and `np.expand_dims` insert length-1 axes with zero data copies; always pass `axis=` to `np.squeeze` so you never drop a batch axis of size 1.
-> - `transpose` and `swapaxes` permute axis labels without changing which numbers sit on which axis — never use `reshape` when you mean `transpose`.
-> - `concatenate` extends an existing axis (same `ndim`); `stack` creates a brand-new axis (`ndim + 1`).
+> - `transpose` and `swapaxes` permute axis labels without changing which numbers sit on which axis — never use `reshape` when you mean `transpose` (for 4D heads, split with `reshape` first, then `transpose`).
+> - `concatenate` extends an existing axis (same `ndim`); `stack` creates a brand-new axis (`ndim + 1`). `np.tile` repeats the whole array, `np.repeat` repeats each element, and `np.pad` adds borders (all return copies).
 
 ---
 

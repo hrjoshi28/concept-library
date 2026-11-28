@@ -1,5 +1,5 @@
 ---
-title: "12. Capstone — Putting All Fundamentals Together"
+title: "13. Capstone — Putting All Fundamentals Together"
 aliases:
   - Capstone — Putting All Fundamentals Together
   - NumPy Capstone
@@ -9,18 +9,18 @@ tags:
   - numpy
   - tensors
   - capstone
-description: Compose broadcasting, masking, reductions, fancy gathering, and contractions into production-safe ML routines and verify mastery across all 12 chapters.
+description: Compose broadcasting, masking, reductions, fancy gathering, sorting, contractions, and strided views into production-safe ML routines and verify mastery across all 13 chapters.
 publish: true
 ---
 
 > [!abstract] Central idea
-> Complex ML and scientific array routines are never magic incantations — they are compositions of the exact same 6 primitives: **name axes → align/broadcast → mask → reduce → gather/scatter → contract**, verified for dtype, edge cases, and memory.
+> Complex ML and scientific array routines are never magic incantations — they are compositions of the exact same primitives: **name axes → align/broadcast → mask → reduce → gather/scatter/rank → contract**, verified for dtype, edge cases, and memory layout.
 >
-> **You will be able to:** build numerically stable softmax and cross-entropy loss, compute fast pairwise distances and nearest neighbors, write a dtype-safe and edge-case-proof `masked_sequence_pool`, and diagnose new NumPy problems from first principles.
+> **You will be able to:** build numerically stable softmax and cross-entropy loss, compute fast pairwise distances and nearest neighbors, write a dtype-safe and edge-case-proof `masked_sequence_pool`, combine strided zero-copy views with contractions and top-k selection, and diagnose new NumPy problems from first principles.
 
 ## Why this matters
 
-Every chapter from 01 through 11 introduced one clean mechanism. Real scientific and deep-learning code rarely uses just one at a time — it snaps four or five together in ten lines. Below we build three canonical production routines step by step, tracing every shape, dtype, and edge case back to the chapters where you earned them.
+Every chapter from 01 through 12 introduced one clean mechanism. Real scientific and deep-learning code rarely uses just one at a time — it snaps four or five together in ten lines. Below we build three canonical production routines step by step, tracing every shape, dtype, and edge case back to the chapters where you earned them.
 
 ## Capstone 1: Numerically stable softmax and cross-entropy loss
 
@@ -68,7 +68,7 @@ Trace the shape pipeline: `(B, C)` $\xrightarrow{\text{max, keepdims}}$ `(B, 1)`
 
 **Goal:** Given `N` query vectors `A` `(N, D)` and `M` database vectors `B` `(M, D)`, find the Euclidean distance matrix `(N, M)` and each query's nearest database index `(N,)`.
 
-**Chapters composed:** Ch 02 (`float64` casting so integer inputs cannot overflow), Ch 10 (`a2 + b2 - 2*(A @ B.T)` avoiding the Ch 06 `O(N·M·D)` temporary), Ch 04 (`np.maximum(..., 0.0)` + `np.sqrt`), and Ch 07 (`argmin(axis=1)`):
+**Chapters composed:** Ch 02 (`float64` casting so integer inputs cannot overflow), Ch 11 (`a2 + b2 - 2*(A @ B.T)` avoiding the Ch 06 `O(N·M·D)` temporary), Ch 04 (`np.maximum(..., 0.0)` + `np.sqrt`), and Ch 07 (`argmin(axis=1)`):
 
 ```python
 import numpy as np
@@ -176,18 +176,21 @@ The full 5-tab tensor lab is now unlocked — switch freely across **Coordinates
 | Collapse axes & align back | `sum`/`mean`/`max(axis=..., keepdims=True, initial=...)` | New array | [Ch 07](07%20-%20Reductions,%20Axis,%20and%20Keepdims.md) |
 | Extract, replace, or reduce valid items | `X[valid]`, `np.where(m, X, 0)`, `sum(..., where=m)` | Copy / New array | [Ch 08](08%20-%20Boolean%20Masking,%20np.where,%20and%20Safe%20Computation.md) |
 | Gather pairs/grids & scatter-add | `A[rows, cols]`, `A[np.ix_(r, c)]`, `np.add.at`, `bincount` | **Copy** on read; in-place scatter | [Ch 09](09%20-%20Fancy%20Indexing,%20Gathering,%20and%20Scattering.md) |
-| Contract axes & solve linear systems | `@`, `np.einsum`, `np.linalg.norm`, `np.linalg.solve` | New array | [Ch 10](10%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md) |
-| Reason about physical RAM & sharing | `.strides`, `flags['C_CONTIGUOUS']`, `np.shares_memory` | Metadata | [Ch 11](11%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) |
+| Sort, top-k partition, search & unique | `sort`, `argsort`, `argpartition`, `take_along_axis`, `searchsorted`, `unique` | Copy / New array | [Ch 10](10%20-%20Sorting,%20Partitioning,%20Searching,%20and%20Unique%20Values.md) |
+| Contract axes, plans, solves & thin SVD | `@`, `einsum`/`einsum_path`, `tensordot`, `linalg.solve`, thin `linalg.svd` | New array | [Ch 11](11%20-%20Linear%20Algebra%20and%20Tensor%20Contractions.md) |
+| Reason about physical RAM & overlapping views | `.strides`, `flags['C_CONTIGUOUS']`, `shares_memory`, `sliding_window_view`, `as_strided` | Metadata / **View** | [Ch 12](12%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) |
 
 ## Mastery self-test
 
-Solve all four challenges on paper or in a blank script **before** revealing the answers.
+Solve all five challenges on paper or in a blank script **before** revealing the answers.
 
 > [!question] Challenge 1 — Masked max pooling (edge cases + dtype)
 > Implement `masked_max_pool(X, lengths)` for floating-point `X` of shape `(B, T, D)` where valid features may be **all negative**, padding may contain `NaN`/`inf`, empty sequences (`lengths[b] == 0`) must return `0`, and the output dtype must equal `X.dtype`.
 
 > [!example]- Reveal answer
 > ```python
+> import numpy as np
+>
 > def masked_max_pool(X, lengths):
 >     valid = np.arange(X.shape[1])[None, :] < lengths[:, None]
 >     pooled = np.max(X, axis=1, where=valid[..., None], initial=-np.inf)
@@ -201,6 +204,8 @@ Solve all four challenges on paper or in a blank script **before** revealing the
 
 > [!example]- Reveal answer
 > ```python
+> import numpy as np
+>
 > def batched_cosine_sim(Q, K, eps=1e-12):
 >     q_norm = np.maximum(np.linalg.norm(Q, axis=-1, keepdims=True), eps)  # (B, T, 1)
 >     k_norm = np.maximum(np.linalg.norm(K, axis=-1, keepdims=True), eps)  # (B, S, 1)
@@ -214,6 +219,8 @@ Solve all four challenges on paper or in a blank script **before** revealing the
 
 > [!example]- Reveal answer
 > ```python
+> import numpy as np
+>
 > bin_ids = np.array([2, 0, 2, 2, 1])
 > weights = np.array([1.5, 4.0, 2.5, 1.0, 3.0])
 >
@@ -234,15 +241,50 @@ Solve all four challenges on paper or in a blank script **before** revealing the
 > 2. Row `1` of `v` is original row `1` (`[4., 5., 6., 7.]`), and column `1` of `v` is original column `2` → `v[1, 1] == 6.0`.
 > 3. `np.shares_memory(a, v)` is `True` (basic slice is a view), while `np.shares_memory(a, v.reshape(6))` is `False` (walking `v` in C-order visits offsets with non-uniform jumps `+16, -48, +16, -48, +16`, which cannot be represented by one 1D stride, so `reshape` must copy).
 
-**Spaced recall:** Close the notes and rebuild the 6-primitive workflow from memory today. Tomorrow, code `masked_max_pool` and `softmax_cross_entropy` from a blank file without looking; one week later, derive a new routine — such as masked attention (`scores` masked with `-np.inf` before softmax) — purely by naming axes first.
+> [!question] Challenge 5 — Zero-copy strided 2D cross-correlation & top-k responses (Ch 10 + Ch 11 + Ch 12)
+> Given a downsampled non-contiguous image slice `img = full_img[::2, ::2]` of shape `(H, W)` and a kernel `K` of shape `(kH, kW)`:
+> 1. Compute the valid 2D cross-correlation `resp` of shape `(H - kH + 1, W - kW + 1)` using `sliding_window_view` and `np.tensordot` without copying `img` or its patches.
+> 2. Explain why calling raw `as_strided` with `img.itemsize` instead of `img.strides` would silently produce wrong numbers here.
+> 3. Find the `(row, col)` coordinates of the top-`m` largest responses in `resp` in `O(n + m log m)` time using `np.argpartition` (sorted descending).
+
+> [!example]- Reveal answer
+> ```python
+> import numpy as np
+> from numpy.lib.stride_tricks import sliding_window_view
+>
+> def strided_conv2d_topk(img, kernel, m):
+>     # Ch 12: zero-copy (H_out, W_out, kH, kW) view respecting img.strides!
+>     patches = sliding_window_view(img, kernel.shape)
+>     assert np.shares_memory(img, patches)
+>
+>     # Ch 11: contract kernel axes (2, 3) with (0, 1) -> (H_out, W_out)
+>     resp = np.tensordot(patches, kernel, axes=([2, 3], [0, 1]))
+>
+>     # Ch 10: O(n) argpartition on flattened view + sort only the top-m winners
+>     flat = resp.ravel()
+>     top_idx = np.argpartition(flat, -m)[-m:]
+>     top_idx = top_idx[np.argsort(flat[top_idx])[::-1]]
+>     coords = np.column_stack(np.unravel_index(top_idx, resp.shape))
+>     return resp, coords, flat[top_idx]
+>
+> rng = np.random.default_rng(0)
+> full_img = rng.normal(size=(12, 14))
+> img = full_img[::2, ::2]                      # (6, 7) non-contiguous view!
+> kernel = np.ones((3, 3))
+> resp, coords, vals = strided_conv2d_topk(img, kernel, m=3)
+> print(resp.shape, coords.shape, vals.shape)   # (4, 5) (3, 2) (3,)
+> ```
+> **Why:** Because `img = full_img[::2, ::2]` is non-contiguous (`img.strides == (224, 16)` while `img.itemsize == 8`), raw `as_strided` built from `img.itemsize` would step into the skipped odd rows and columns of `full_img`. `sliding_window_view` automatically reuses `img.strides` with zero copies, `np.tensordot` fuses the 2D patch-kernel contraction, and `np.argpartition` finds the top-`m` peaks without sorting the entire response map.
+
+**Spaced recall:** Close the notes and rebuild the workflow from memory today. Tomorrow, code `masked_max_pool` and `softmax_cross_entropy` from a blank file without looking; one week later, derive a new routine — such as masked attention (`scores` masked with `-np.inf` before softmax) or thin-SVD PCA — purely by naming axes first.
 
 ## Key takeaways
 
 > [!summary] Mental model capsule
 > - Every NumPy routine starts the same way: **name the axes → write the target output coordinate → trace one cell**.
-> - Choose operations by output geometry: **broadcast** to align, **mask** (`extract` / `where` / `where=`) to control participation, **reduce** (`keepdims=True`) to collapse, **gather/scatter** (`flatnonzero`, `add.at`) for irregular indices, and **contract** (`@`, `einsum`) to fuse multiply-and-sum.
-> - Always test four invariants on production array code: **unequal axis sizes**, **dtype preservation** (`float32` vs `float64`), **empty/padding edge cases** (`lengths == 0`, `T == 0`, `NaN`/`inf`), and **peak intermediate memory**.
+> - Choose operations by output geometry: **broadcast** to align, **mask** (`extract` / `where` / `where=`) to control participation, **reduce** (`keepdims=True`) to collapse, **gather/scatter/rank** (`flatnonzero`, `add.at`, `argpartition`, `take_along_axis`), **contract** (`@`, `einsum` with `optimize=True`, `tensordot`, thin `svd`), and **view** (`sliding_window_view`).
+> - Always test four invariants on production array code: **unequal axis sizes**, **dtype preservation** (`float32` vs `float64`), **empty/padding edge cases** (`lengths == 0`, `T == 0`, `NaN`/`inf`), and **peak intermediate memory & strided views**.
 
 ---
 
-[← Previous: 11. Under the Hood — Strides and Memory Layout](11%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) · [↑ Course Roadmap](index.md)
+[← Previous: 12. Under the Hood — Strides and Memory Layout](12%20-%20Under%20the%20Hood%20-%20Strides%20and%20Memory%20Layout.md) · [↑ Course Roadmap](index.md)
