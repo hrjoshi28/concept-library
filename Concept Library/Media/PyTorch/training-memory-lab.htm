@@ -1,0 +1,971 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyTorch Training Memory, AMP &amp; Online FlashAttention Lab</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #175c51;
+    --on: #fffdf7;
+    --error: #a33b35;
+    --warn-bg: #faeae8;
+    --warn-line: #d48983;
+    --warn-ink: #8c2f2a;
+    --amber-bg: #fdf1df;
+    --amber-line: #c8944a;
+    --amber-ink: #7c4610;
+    --code-bg: #eef2ec;
+    --badge-bg: rgba(23, 92, 81, 0.10);
+    --c-w: #175c51;
+    --c-g: #3a8b7d;
+    --c-o: #c8944a;
+    --c-a: #a33b35;
+    font: 14.5px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #a7e1cf;
+    --on: #132b25;
+    --error: #f8aca5;
+    --warn-bg: rgba(248, 172, 165, 0.14);
+    --warn-line: #a85c56;
+    --warn-ink: #f8aca5;
+    --amber-bg: rgba(226, 178, 102, 0.14);
+    --amber-line: #b0803f;
+    --amber-ink: #f2cf91;
+    --code-bg: #15211f;
+    --badge-bg: rgba(167, 225, 207, 0.14);
+    --c-w: #2f8b7a;
+    --c-g: #56ad9c;
+    --c-o: #d49c4f;
+    --c-a: #c9625a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #192725;
+      --tile: #233331;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #2d5148;
+      --accent: #a7e1cf;
+      --on: #132b25;
+      --error: #f8aca5;
+      --warn-bg: rgba(248, 172, 165, 0.14);
+      --warn-line: #a85c56;
+      --warn-ink: #f8aca5;
+      --amber-bg: rgba(226, 178, 102, 0.14);
+      --amber-line: #b0803f;
+      --amber-ink: #f2cf91;
+      --code-bg: #15211f;
+      --badge-bg: rgba(167, 225, 207, 0.14);
+      --c-w: #2f8b7a;
+      --c-g: #56ad9c;
+      --c-o: #d49c4f;
+      --c-a: #c9625a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: transparent; }
+  main {
+    padding: clamp(.7rem, 2.4vw, 1.25rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  .lab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .35rem .75rem;
+  }
+  .lab-badge {
+    display: none;
+    align-items: center;
+    padding: .18rem .55rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    font: 600 .74rem/1.3 system-ui, sans-serif;
+    letter-spacing: .02em;
+  }
+  main[data-focused="true"] .lab-badge { display: inline-flex; }
+  main[data-focused="true"] nav#tabs { display: none; }
+  h1 { font: 400 clamp(1.3rem, 3.5vw, 1.72rem)/1.12 Georgia, serif; margin: 0; }
+  .subtitle { margin: .26rem 0 .48rem; color: var(--muted); font-size: .9rem; }
+  nav#tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .45rem;
+    margin: .45rem 0 .7rem;
+    padding-bottom: .55rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .controls-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .42rem .75rem;
+    margin: .38rem 0 .6rem;
+  }
+  .ctrl-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .28rem;
+  }
+  .group-label {
+    font-size: .72rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-right: .12rem;
+  }
+  button {
+    min-height: 1.95rem;
+    font: inherit;
+    font-size: .82rem;
+    color: var(--ink);
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .2rem .52rem;
+    cursor: pointer;
+    transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  button.warn-btn {
+    border-color: var(--warn-line);
+    color: var(--warn-ink);
+  }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Stacked VRAM Bar */
+  .vram-bar-box {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    padding: .55rem .68rem;
+    margin-bottom: .55rem;
+  }
+  .vram-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .3rem;
+    margin-bottom: .42rem;
+  }
+  .vram-total { font: 700 1.05rem ui-monospace, Menlo, monospace; color: var(--accent); }
+  .vram-sub { font-size: .8rem; color: var(--muted); }
+  .stacked-bar {
+    display: flex;
+    width: 100%;
+    height: 2rem;
+    border-radius: .45rem;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: var(--paper);
+  }
+  .sseg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fffdf7;
+    font: 700 .72rem ui-monospace, Menlo, monospace;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: width .2s ease;
+  }
+  .sseg.w { background: var(--c-w); }
+  .sseg.g { background: var(--c-g); }
+  .sseg.o { background: var(--c-o); }
+  .sseg.a { background: var(--c-a); }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .9rem;
+    margin-top: .42rem;
+    font-size: .78rem;
+    color: var(--muted);
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: .3rem; }
+  .dot { width: .68rem; height: .68rem; border-radius: .2rem; display: inline-block; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .45rem;
+    margin-bottom: .55rem;
+  }
+  .kpi-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .42rem .55rem;
+  }
+  .kpi-card.ok { background: var(--active); border-color: var(--accent); }
+  .kpi-card.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .kpi-card.amber { background: var(--amber-bg); border-color: var(--amber-line); }
+  .kpi-k { font-size: .68rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+  .kpi-v { font: 700 .94rem/1.25 ui-monospace, Menlo, monospace; color: var(--ink); margin-top: .1rem; }
+  .kpi-card.ok .kpi-v { color: var(--accent); }
+  .kpi-card.warn .kpi-v { color: var(--warn-ink); }
+  .kpi-card.amber .kpi-v { color: var(--amber-ink); }
+  .kpi-s { font-size: .72rem; color: var(--muted); margin-top: .08rem; }
+
+  /* Tab 2: Bit strips & GradScaler */
+  .bit-list {
+    display: flex;
+    flex-direction: column;
+    gap: .38rem;
+    margin-bottom: .55rem;
+  }
+  .bit-row {
+    display: grid;
+    grid-template-columns: 4.5rem 1fr 8.5rem;
+    align-items: center;
+    gap: .45rem;
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .38rem .52rem;
+  }
+  .bit-lbl { font: 700 .84rem ui-monospace, Menlo, monospace; }
+  .bit-track {
+    display: flex;
+    gap: .16rem;
+    height: 1.55rem;
+  }
+  .bpart {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: .28rem;
+    font: 700 .7rem ui-monospace, Menlo, monospace;
+    color: #fffdf7;
+  }
+  .bpart.sign { background: #172e2b; }
+  .bpart.exp-ok { background: var(--c-w); }
+  .bpart.exp-warn { background: var(--c-a); }
+  .bpart.mant { background: var(--active); color: var(--ink); border: 1px solid var(--accent); }
+  .bit-range { font: 600 .72rem ui-monospace, Menlo, monospace; color: var(--muted); text-align: right; }
+
+  .slider-panel {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    padding: .5rem .65rem;
+    margin-bottom: .55rem;
+  }
+  .slider-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .8rem;
+  }
+  .slider-row input[type="range"] { flex: 1 1 11rem; accent-color: var(--accent); }
+  .amp-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .48rem;
+    margin-bottom: .55rem;
+  }
+
+  /* Tab 3: FlashAttention Online Softmax */
+  .tile-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .42rem;
+    margin-bottom: .55rem;
+  }
+  .kv-tile {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .52rem;
+    padding: .42rem .5rem;
+    cursor: pointer;
+  }
+  .kv-tile.visited { background: var(--active); border-color: var(--accent); }
+  .kv-tile.current {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on);
+  }
+  .kv-tile.masked-all { opacity: .62; border-style: dashed; }
+  .kv-head { font: 700 .76rem ui-monospace, Menlo, monospace; }
+  .kv-vals { font: 600 .74rem/1.35 ui-monospace, Menlo, monospace; margin-top: .16rem; }
+  .kv-tile.current .kv-vals { color: var(--on); opacity: .92; }
+
+  .mem-compare {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    padding: .52rem .65rem;
+    margin-top: .55rem;
+  }
+  .bar-pair {
+    display: grid;
+    grid-template-columns: 10.5rem 1fr 5.5rem;
+    align-items: center;
+    gap: .45rem;
+    margin: .3rem 0;
+    font: 600 .78rem ui-monospace, Menlo, monospace;
+  }
+  .bar-bg {
+    height: 1.15rem;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: .35rem;
+    overflow: hidden;
+  }
+  .bar-fill { height: 100%; border-radius: .3rem; transition: width .2s ease; }
+  .bar-fill.std { background: var(--c-a); }
+  .bar-fill.flash { background: var(--c-w); }
+
+  .out {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: .8rem/1.45 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: .48rem .62rem;
+    border-radius: .5rem;
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .out.warn {
+    background: var(--warn-bg);
+    border-color: var(--warn-line);
+    color: var(--warn-ink);
+  }
+
+  @media (max-width: 660px) {
+    .kpi-grid, .tile-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .amp-cards { grid-template-columns: 1fr; }
+    .bit-row { grid-template-columns: 3.6rem 1fr; }
+    .bit-range { grid-column: 1 / -1; text-align: left; }
+    .bar-pair { grid-template-columns: 1fr; gap: .2rem; }
+  }
+</style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
+<main id="lab-root">
+  <div class="lab-header">
+    <h1 id="lab-title">PyTorch training memory, AMP &amp; FlashAttention lab</h1>
+    <span class="lab-badge" id="lab-badge"></span>
+  </div>
+  <p class="subtitle" id="lab-subtitle">Account for all 4 training VRAM buckets, test FP16 vs. BF16 precision limits, and trace online tiled softmax.</p>
+  <nav aria-label="Choose lab section" id="tabs"></nav>
+  <section id="panel"></section>
+</main>
+<script>
+"use strict";
+
+const rootMain = document.querySelector("#lab-root");
+const labTitle = document.querySelector("#lab-title");
+const labBadge = document.querySelector("#lab-badge");
+const labSubtitle = document.querySelector("#lab-subtitle");
+const tabsNav = document.querySelector("#tabs");
+const panel = document.querySelector("#panel");
+
+function el(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  if (text !== "") node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function btn(text, onClick) {
+  const node = el("button", text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+/* ==================== TAB 1: 4-BUCKET MEMORY CALCULATOR ==================== */
+const MODELS = {
+  "125m": { label: "125M", params: 1.25e8, layers: 12, dModel: 768, seq: 1024, globalBatch: 16 },
+  "1b":   { label: "1B",   params: 1.0e9,  layers: 24, dModel: 2048, seq: 1024, globalBatch: 16 },
+  "7b":   { label: "7B",   params: 7.0e9,  layers: 32, dModel: 4096, seq: 1024, globalBatch: 16 },
+};
+const PRECISIONS = {
+  fp32: { label: "FP32", wBytes: 4, gBytes: 4, actBytes: 4, note: "Full 32-bit weights, grads, and activations." },
+  bf16: { label: "BF16 AMP", wBytes: 6, gBytes: 2, actBytes: 2, note: "2 B BF16 compute weights + 4 B FP32 master copy; 2 B grads & activations; no GradScaler." },
+  fp16: { label: "FP16 AMP + Scaler", wBytes: 6, gBytes: 2, actBytes: 2, note: "2 B FP16 compute weights + 4 B FP32 master copy; 2 B grads & activations; GradScaler active." },
+};
+const OPTIMIZERS = {
+  sgd:   { label: "SGD (mom)", optBytes: 4 },
+  adamw: { label: "AdamW", optBytes: 8 },
+};
+
+function fmtGB(gb) {
+  return gb >= 10 ? `${gb.toFixed(1)} GB` : `${gb.toFixed(2)} GB`;
+}
+
+function renderMemoryTab() {
+  let modelKey = "1b";
+  let precKey = "bf16";
+  let optKey = "adamw";
+  let accum = 1;
+  let ckpt = false;
+
+  const controls = el("div", "", "controls-wrap");
+
+  function makeGroup(title, entries, getVal, setVal) {
+    const grp = el("div", "", "ctrl-group");
+    grp.append(el("span", title, "group-label"));
+    const btns = entries.map(([k, label]) => {
+      const b = btn(label, () => { setVal(k); render(); });
+      grp.append(b);
+      return [k, b];
+    });
+    controls.append(grp);
+    return () => {
+      const cur = getVal();
+      for (const [k, b] of btns) b.setAttribute("aria-pressed", String(k === cur));
+    };
+  }
+
+  const syncModel = makeGroup("Model", Object.entries(MODELS).map(([k, m]) => [k, m.label]), () => modelKey, v => { modelKey = v; });
+  const syncPrec  = makeGroup("Precision", Object.entries(PRECISIONS).map(([k, p]) => [k, p.label]), () => precKey, v => { precKey = v; });
+  const syncOpt   = makeGroup("Optimizer", Object.entries(OPTIMIZERS).map(([k, o]) => [k, o.label]), () => optKey, v => { optKey = v; });
+  const syncAccum = makeGroup("accum_steps", [[1, "1"], [4, "4"], [8, "8"]], () => accum, v => { accum = v; });
+  const syncCkpt  = makeGroup("Checkpointing", [[false, "Off"], [true, "Per-Block"]], () => ckpt, v => { ckpt = v; });
+
+  const barBox = el("div", "", "vram-bar-box");
+  const kpiGrid = el("div", "", "kpi-grid");
+  const out = el("div", "", "out");
+
+  function render() {
+    syncModel(); syncPrec(); syncOpt(); syncAccum(); syncCkpt();
+    const m = MODELS[modelKey];
+    const p = PRECISIONS[precKey];
+    const o = OPTIMIZERS[optKey];
+
+    const GB = 1e9;
+    const wGB = (m.params * p.wBytes) / GB;
+    const gGB = (m.params * p.gBytes) / GB;
+    const oGB = (m.params * o.optBytes) / GB;
+
+    // Standard Transformer saved activations per micro-batch: ~18 * B_micro * T * L * D * actBytes
+    // Per-block checkpointing stores only block inputs (~1/5 of full activations) at +33% forward compute
+    const microBatch = m.globalBatch / accum;
+    const rawActGB = (18 * microBatch * m.seq * m.layers * m.dModel * p.actBytes) / GB;
+    const actGB = ckpt ? rawActGB * 0.2 : rawActGB;
+    const totalGB = wGB + gGB + oGB + actGB;
+
+    const pct = v => Math.max(2, (v / totalGB) * 100);
+    const fitNote = totalGB <= 16 ? "Fits 16 GB GPU / Mac" : totalGB <= 24 ? "Fits 24 GB GPU" : totalGB <= 80 ? "Fits 80 GB H100/A100" : "Exceeds 80 GB — needs FSDP / sharding";
+
+    barBox.replaceChildren();
+    const head = el("div", "", "vram-head");
+    head.append(
+      el("span", `Peak Training VRAM: ${fmtGB(totalGB)}`, "vram-total"),
+      el("span", `${fitNote} · Forward recompute overhead: ${ckpt ? "+33%" : "+0%"}`, "vram-sub")
+    );
+    const bar = el("div", "", "stacked-bar");
+    const segs = [
+      ["w", wGB, "W"],
+      ["g", gGB, "G"],
+      ["o", oGB, "Opt"],
+      ["a", actGB, "Activations"],
+    ];
+    for (const [cls, val, lbl] of segs) {
+      const s = el("div", pct(val) >= 9 ? `${lbl} ${Math.round((val / totalGB) * 100)}%` : "", `sseg ${cls}`);
+      s.style.width = `${(val / totalGB) * 100}%`;
+      bar.append(s);
+    }
+    const leg = el("div", "", "legend");
+    const legMeta = [
+      ["var(--c-w)", `Weights ${fmtGB(wGB)}`],
+      ["var(--c-g)", `Grads ${fmtGB(gGB)}`],
+      ["var(--c-o)", `Optimizer ${fmtGB(oGB)}`],
+      ["var(--c-a)", `Activations ${fmtGB(actGB)}`],
+    ];
+    for (const [col, txt] of legMeta) {
+      const item = el("span", "", "leg-item");
+      const dot = el("span", "", "dot");
+      dot.style.background = col;
+      item.append(dot, document.createTextNode(txt));
+      leg.append(item);
+    }
+    barBox.append(head, bar, leg);
+
+    kpiGrid.replaceChildren();
+    const kpis = [
+      ["Weights", fmtGB(wGB), `${p.wBytes} B/param`, ""],
+      ["Gradients", fmtGB(gGB), `${p.gBytes} B/param`, ""],
+      ["Optimizer (" + o.label + ")", fmtGB(oGB), `${o.optBytes} B/param`, "amber"],
+      ["Activations", fmtGB(actGB), `micro-batch=${microBatch}, ckpt=${ckpt ? "On" : "Off"}`, actGB > (wGB + gGB + oGB) ? "warn" : "ok"],
+    ];
+    for (const [k, v, s, tone] of kpis) {
+      const c = el("div", "", `kpi-card${tone ? " " + tone : ""}`);
+      c.append(el("div", k, "kpi-k"), el("div", v, "kpi-v"), el("div", s, "kpi-s"));
+      kpiGrid.append(c);
+    }
+
+    const staticB = p.wBytes + p.gBytes + o.optBytes;
+    out.textContent = `${m.label} (${m.layers}L, D=${m.dModel}, T=${m.seq}, global batch=${m.globalBatch}) · Static state = ${staticB} B/param (${fmtGB(wGB + gGB + oGB)})\n${p.note}\nSavings: accum_steps=${accum} cuts activations ${accum}×${ckpt ? "; checkpoint(use_reentrant=False) cuts another 5× (+33% fwd compute)." : " (turn on Per-Block checkpointing to trade +33% fwd for 5× lower activations)."}`;
+  }
+
+  panel.append(controls, barBox, kpiGrid, out);
+  render();
+}
+
+/* ==================== TAB 2: FP32 / BF16 / FP16 & GRADSCALER ==================== */
+function renderAmpTab() {
+  let logExp = -6.0; // 10^-6
+  let scalerOn = false;
+  let scaleFactor = 65536;
+  let overflowCount = 0;
+
+  // Bit layout visualization
+  const bitList = el("div", "", "bit-list");
+  const formats = [
+    { name: "FP32", parts: [["sign", 1, "1"], ["exp-ok", 8, "8 exp"], ["mant", 23, "23 mantissa"]], range: "1.2e-38 … 3.4e38" },
+    { name: "BF16", parts: [["sign", 1, "1"], ["exp-ok", 8, "8 exp"], ["mant", 7, "7 mant."]], range: "1.2e-38 … 3.4e38" },
+    { name: "FP16", parts: [["sign", 1, "1"], ["exp-warn", 5, "5 exp"], ["mant", 10, "10 mant."]], range: "6.1e-5 … 65,504" },
+  ];
+  for (const f of formats) {
+    const row = el("div", "", "bit-row");
+    const track = el("div", "", "bit-track");
+    for (const [cls, bits, lbl] of f.parts) {
+      const part = el("div", lbl, `bpart ${cls}`);
+      part.style.width = `${(bits / 32) * 100}%`;
+      track.append(part);
+    }
+    row.append(el("span", f.name, "bit-lbl"), track, el("span", f.range, "bit-range"));
+    bitList.append(row);
+  }
+
+  const sliderPanel = el("div", "", "slider-panel");
+  const sliderRow = el("div", "", "slider-row");
+  const magLbl = el("span", "", "bit-lbl");
+  const slider = el("input");
+  slider.type = "range";
+  slider.min = "-9";
+  slider.max = "5";
+  slider.step = "0.25";
+  slider.value = String(logExp);
+  slider.setAttribute("aria-label", "Gradient magnitude exponent (log10)");
+  slider.addEventListener("input", () => {
+    logExp = Number(slider.value);
+    render();
+  });
+
+  const btnScaler = btn("GradScaler: OFF", () => {
+    scalerOn = !scalerOn;
+    render();
+  });
+  const btnOverflow = btn("Inject Overflow (inf)", () => {
+    scalerOn = true;
+    overflowCount += 1;
+    scaleFactor = Math.max(1, scaleFactor / 2);
+    render(true);
+  });
+  btnOverflow.className = "warn-btn";
+  const btnResetScale = btn("Reset Scale (65536)", () => {
+    scaleFactor = 65536;
+    overflowCount = 0;
+    render();
+  });
+
+  sliderRow.append(magLbl, slider, btnScaler, btnOverflow, btnResetScale);
+  sliderPanel.append(sliderRow);
+
+  const ampCards = el("div", "", "amp-cards");
+  const out = el("div", "", "out");
+
+  function fmtSci(v) {
+    if (v === 0) return "0.0";
+    if (!Number.isFinite(v)) return "inf";
+    if (Math.abs(v) >= 0.01 && Math.abs(v) < 1e5) return String(Number(v.toPrecision(4)));
+    return v.toExponential(2);
+  }
+
+  function render(injectedOverflow = false) {
+    const g = Math.pow(10, logExp);
+    magLbl.textContent = `|grad| = ${fmtSci(g)}`;
+    btnScaler.textContent = scalerOn ? `GradScaler: ON (×${scaleFactor})` : "GradScaler: OFF";
+    btnScaler.setAttribute("aria-pressed", String(scalerOn));
+
+    // FP16 thresholds: min subnormal ~5.96e-8, min normal ~6.10e-5, max 65504
+    const effectiveFP16 = scalerOn ? g * scaleFactor : g;
+    let fp16State, fp16Tone, fp16Detail;
+    if (injectedOverflow || effectiveFP16 > 65504) {
+      fp16State = "OVERFLOW → inf";
+      fp16Tone = "warn";
+      fp16Detail = scalerOn
+        ? `Scaled grad (${fmtSci(effectiveFP16)}) > 65,504! Step skipped; scale backs off to ${scaleFactor}.`
+        : "Exceeds FP16 max (65,504) → NaN/inf corruption!";
+    } else if (effectiveFP16 < 5.96e-8) {
+      fp16State = "UNDERFLOW → 0.0";
+      fp16Tone = "warn";
+      fp16Detail = "Flushed to exact zero! Model stops learning this parameter.";
+    } else if (effectiveFP16 < 6.10e-5) {
+      fp16State = "Subnormal (lossy)";
+      fp16Tone = "amber";
+      fp16Detail = scalerOn
+        ? `Even scaled (${fmtSci(effectiveFP16)}), below normal min 6.1e-5.`
+        : "Below normal min 6.1e-5 — turn on GradScaler to shift up!";
+    } else {
+      fp16State = scalerOn ? `Rescued (${fmtSci(effectiveFP16)})` : `Normal (${fmtSci(g)})`;
+      fp16Tone = "ok";
+      fp16Detail = scalerOn
+        ? `Stored safely in FP16 as ${fmtSci(effectiveFP16)}, then unscaled by ÷${scaleFactor} before step().`
+        : "Safely inside FP16 normal range [6.1e-5, 65,504].";
+    }
+
+    ampCards.replaceChildren();
+    const cards = [
+      ["FP32 (1/8/23)", `Exact (${fmtSci(g)})`, "Full 8-bit exponent + 23-bit precision (~7 decimal digits).", "ok"],
+      ["BF16 (1/8/7)", `Preserved (${fmtSci(g)})`, "Same 8-bit exponent range as FP32 — never underflows here; GradScaler unnecessary.", "ok"],
+      ["FP16 (1/5/10)", fp16State, fp16Detail, fp16Tone],
+    ];
+    for (const [k, v, s, tone] of cards) {
+      const c = el("div", "", `kpi-card ${tone}`);
+      c.append(el("div", k, "kpi-k"), el("div", v, "kpi-v"), el("div", s, "kpi-s"));
+      ampCards.append(c);
+    }
+
+    out.className = `out${fp16Tone === "warn" ? " warn" : ""}`;
+    if (injectedOverflow) {
+      out.textContent = `OVERFLOW INJECTED (#${overflowCount}): scaler.unscale_(opt) detected inf/NaN!\n→ optimizer.step() SKIPPED (weights stay safe) · scale updated: ${scaleFactor * 2} → ${scaleFactor} (×0.5 backoff).`;
+    } else if (!scalerOn && g < 6.10e-5) {
+      out.textContent = `Without GradScaler, |grad| = ${fmtSci(g)} drops below FP16's normal floor (6.10e-5)${g < 5.96e-8 ? " and flushes to 0.0" : ""}.\nClick 'GradScaler: OFF' to multiply loss by ${scaleFactor} and rescue the gradient — or compare with BF16 (8 exp bits).`;
+    } else {
+      out.textContent = `GradScaler state: ${scalerOn ? `ON (S = ${scaleFactor}, backoff count = ${overflowCount})` : "OFF"} · Effective FP16 value = ${fmtSci(effectiveFP16)}\nRule of thumb: Prefer BF16 on Ampere+/Apple Silicon when available; use FP16 + GradScaler on older GPUs.`;
+    }
+  }
+
+  panel.append(bitList, sliderPanel, ampCards, out);
+  render();
+}
+
+/* ==================== TAB 3: ONLINE TILED SOFTMAX & FLASHATTENTION ==================== */
+const SCORES_ALL = [1.2, 2.8, 0.4, 4.1, 3.6, -1.0, 5.2, 2.0];
+const VALUES_ALL = [1.0, 2.0, 0.5, 4.0, 3.0, 1.5, 5.0, 2.5];
+const SEQ_LENS = [64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384];
+
+function renderFlashTab() {
+  let tileIdx = 0; // 0..3 (4 tiles of block_size = 2)
+  let causal = false; // if true, query pos = 4 => keys 5,6,7 masked to -inf
+  let seqPos = 5; // index into SEQ_LENS -> 2048
+
+  const ctrlRow = el("div", "", "controls-wrap");
+  const tileGrp = el("div", "", "ctrl-group");
+  tileGrp.append(el("span", "KV Tile (Bc=2)", "group-label"));
+  const tileBtns = [0, 1, 2, 3].map(j => {
+    const b = btn(`Tile j=${j}`, () => { tileIdx = j; render(); });
+    tileGrp.append(b);
+    return b;
+  });
+  const btnNext = btn("Next Tile →", () => { tileIdx = (tileIdx + 1) % 4; render(); });
+  const btnCausal = btn("Causal mask (q=4): OFF", () => { causal = !causal; render(); });
+  tileGrp.append(btnNext, btnCausal);
+  ctrlRow.append(tileGrp);
+
+  const tileStrip = el("div", "", "tile-strip");
+  const kpiGrid = el("div", "", "kpi-grid");
+  const out = el("div", "", "out");
+
+  // O(T^2) vs O(T*Bc) memory explorer
+  const memBox = el("div", "", "mem-compare");
+  const seqRow = el("div", "", "slider-row");
+  const seqLbl = el("span", "", "bit-lbl");
+  const seqSlider = el("input");
+  seqSlider.type = "range";
+  seqSlider.min = "0";
+  seqSlider.max = String(SEQ_LENS.length - 1);
+  seqSlider.step = "1";
+  seqSlider.value = String(seqPos);
+  seqSlider.setAttribute("aria-label", "Sequence length T");
+  seqSlider.addEventListener("input", () => {
+    seqPos = Number(seqSlider.value);
+    render();
+  });
+  seqRow.append(el("span", "Sequence length T", "group-label"), seqSlider, seqLbl);
+  const barsWrap = el("div");
+  memBox.append(seqRow, barsWrap);
+
+  function fmtMB(bytes) {
+    const mb = bytes / (1024 * 1024);
+    if (mb >= 1024) return `${(mb / 1024).toFixed(2)} GB`;
+    if (mb >= 1) return `${mb.toFixed(1)} MB`;
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  function render() {
+    tileBtns.forEach((b, j) => b.setAttribute("aria-pressed", String(j === tileIdx)));
+    btnCausal.textContent = causal ? "Causal mask (q=4): ON" : "Causal mask (q=4): OFF";
+    btnCausal.setAttribute("aria-pressed", String(causal));
+
+    // Apply optional causal mask (q_pos = 4 -> mask k > 4)
+    const scores = SCORES_ALL.map((s, k) => (causal && k > 4 ? -Infinity : s));
+
+    // Compute exact full-pass softmax @ V
+    const fullMax = Math.max(...scores);
+    const fullExp = scores.map(s => (s === -Infinity ? 0 : Math.exp(s - fullMax)));
+    const fullSum = fullExp.reduce((a, b) => a + b, 0);
+    const exactOut = fullExp.reduce((acc, p, k) => acc + (p / fullSum) * VALUES_ALL[k], 0);
+
+    // Run online tiled softmax up to tileIdx
+    let m = -Infinity;
+    let l = 0;
+    let acc = 0;
+    let lastAlpha = 1;
+    let lastMNew = -Infinity;
+    let lastTileMax = -Infinity;
+    let lastP = [0, 0];
+
+    for (let t = 0; t <= tileIdx; t++) {
+      const k0 = t * 2;
+      const sTile = [scores[k0], scores[k0 + 1]];
+      const vTile = [VALUES_ALL[k0], VALUES_ALL[k0 + 1]];
+      const tileMax = Math.max(sTile[0], sTile[1]);
+      const mNew = Math.max(m, tileMax);
+      const alpha = m === -Infinity ? 0 : Math.exp(m - mNew);
+      const pTile = sTile.map(s => (s === -Infinity ? 0 : Math.exp(s - mNew)));
+      l = alpha * l + pTile[0] + pTile[1];
+      acc = alpha * acc + pTile[0] * vTile[0] + pTile[1] * vTile[1];
+      m = mNew;
+      if (t === tileIdx) {
+        lastAlpha = alpha;
+        lastMNew = mNew;
+        lastTileMax = tileMax;
+        lastP = pTile;
+      }
+    }
+    const onlineOut = l > 0 ? acc / l : 0;
+    const err = Math.abs(onlineOut - exactOut);
+
+    tileStrip.replaceChildren();
+    for (let t = 0; t < 4; t++) {
+      const k0 = t * 2;
+      const s0 = scores[k0] === -Infinity ? "-∞" : scores[k0].toFixed(1);
+      const s1 = scores[k0 + 1] === -Infinity ? "-∞" : scores[k0 + 1].toFixed(1);
+      const tile = el("div", "", "kv-tile");
+      if (t === tileIdx) tile.classList.add("current");
+      else if (t < tileIdx) tile.classList.add("visited");
+      if (scores[k0] === -Infinity && scores[k0 + 1] === -Infinity) tile.classList.add("masked-all");
+      tile.addEventListener("click", () => { tileIdx = t; render(); });
+      tile.append(
+        el("div", `Tile j=${t} (k=${k0},${k0 + 1})`, "kv-head"),
+        el("div", `s=[${s0}, ${s1}]\nv=[${VALUES_ALL[k0]}, ${VALUES_ALL[k0 + 1]}]`, "kv-vals")
+      );
+      tileStrip.append(tile);
+    }
+
+    kpiGrid.replaceChildren();
+    const kpis = [
+      ["Running max m", lastMNew.toFixed(2), `tile max = ${lastTileMax === -Infinity ? "-∞" : lastTileMax.toFixed(2)}`, ""],
+      ["Rescale α = exp(m−m_new)", lastAlpha.toFixed(4), "Shrinks old l & acc", lastAlpha < 1 ? "amber" : "ok"],
+      ["Running denom l", l.toFixed(4), `tile exp = [${lastP[0].toFixed(3)}, ${lastP[1].toFixed(3)}]`, ""],
+      ["Output acc / l", onlineOut.toFixed(5), `Exact full = ${exactOut.toFixed(5)}`, tileIdx === 3 ? "ok" : ""],
+    ];
+    for (const [k, v, s, tone] of kpis) {
+      const c = el("div", "", `kpi-card${tone ? " " + tone : ""}`);
+      c.append(el("div", k, "kpi-k"), el("div", v, "kpi-v"), el("div", s, "kpi-s"));
+      kpiGrid.append(c);
+    }
+
+    out.textContent = tileIdx === 3
+      ? `CONVERGED at final tile j=3: online = ${onlineOut.toFixed(6)} vs exact full softmax = ${exactOut.toFixed(6)} (|diff| = ${err.toExponential(1)})\nNever materialized all 8 scores at once — peak tile width stayed Bc = 2!`
+      : `After tile j=${tileIdx}: rescaled previous (l, acc) by α = ${lastAlpha.toFixed(4)}, then added tile scores.\nAdvance to j=3 to see online acc/l match full softmax exactly (exact target = ${exactOut.toFixed(5)}).`;
+
+    // Memory comparison (H = 32 heads, FP16 = 2 bytes, Bc = 64)
+    const T = SEQ_LENS[seqPos];
+    const H = 32;
+    const Bc = 64;
+    const stdBytes = H * T * T * 2;
+    const flashBytes = H * T * Bc * 2;
+    const ratio = stdBytes / flashBytes;
+    seqLbl.textContent = `T = ${T.toLocaleString()} (${ratio.toFixed(0)}× saving)`;
+
+    const flashPct = Math.max(2, (flashBytes / stdBytes) * 100);
+    barsWrap.replaceChildren();
+
+    const row1 = el("div", "", "bar-pair");
+    const bg1 = el("div", "", "bar-bg");
+    const f1 = el("div", "", "bar-fill std");
+    f1.style.width = "100%";
+    bg1.append(f1);
+    row1.append(el("span", "Standard O(T²) scores"), bg1, el("span", fmtMB(stdBytes)));
+
+    const row2 = el("div", "", "bar-pair");
+    const bg2 = el("div", "", "bar-bg");
+    const f2 = el("div", "", "bar-fill flash");
+    f2.style.width = `${flashPct}%`;
+    bg2.append(f2);
+    row2.append(el("span", `Flash O(T·Bc), Bc=${Bc}`), bg2, el("span", fmtMB(flashBytes)));
+
+    barsWrap.append(row1, row2);
+  }
+
+  panel.append(ctrlRow, tileStrip, kpiGrid, out, memBox);
+  render();
+}
+
+/* ==================== ROUTING ==================== */
+const MODES = [
+  [
+    "memory",
+    "Training Memory",
+    "4-bucket training memory & checkpointing calculator",
+    "Explore how Weights, Gradients, Optimizer States, and Activations scale — and how micro-batching + checkpointing shrink VRAM.",
+    renderMemoryTab,
+  ],
+  [
+    "amp",
+    "AMP & GradScaler",
+    "FP32 / BF16 / FP16 bit layouts & GradScaler lab",
+    "Slide gradient magnitude to watch FP16 underflow, BF16 preserve range, and GradScaler rescue or back off on overflow.",
+    renderAmpTab,
+  ],
+  [
+    "flash",
+    "FlashAttention Tiling",
+    "Online tiled softmax & O(T²) vs. O(T·Bc) memory lab",
+    "Step through KV tiles to verify exact online rescaling (m, l, acc) and compare full vs. tiled attention score memory.",
+    renderFlashTab,
+  ],
+];
+
+const ALIASES = {
+  memory: "memory",
+  vram: "memory",
+  buckets: "memory",
+  amp: "amp",
+  scaler: "amp",
+  precision: "amp",
+  flash: "flash",
+  softmax: "flash",
+  attention: "flash",
+};
+
+let currentKey = null;
+let currentFocused = null;
+const tabBtns = MODES.map(([key, label]) => [key, btn(label, () => renderMode(key, false))]);
+tabsNav.append(...tabBtns.map(([, b]) => b));
+
+function parseHash(raw) {
+  const cleaned = raw.replace(/^#/, "").trim().toLowerCase();
+  const focused = cleaned.endsWith("-only");
+  const base = focused ? cleaned.slice(0, -5) : cleaned;
+  const key = ALIASES[base] ?? "memory";
+  return { key, focused };
+}
+
+function renderMode(key, focused) {
+  const [mode, label, focusedTitle, focusedSubtitle, setup] =
+    MODES.find(([c]) => c === key) ?? MODES[0];
+  if (mode === currentKey && focused === currentFocused) return;
+  currentKey = mode;
+  currentFocused = focused;
+
+  rootMain.dataset.focused = String(focused);
+  if (focused) {
+    labTitle.textContent = focusedTitle;
+    labBadge.textContent = `Focused lab · ${label}`;
+    labSubtitle.textContent = focusedSubtitle;
+  } else {
+    labTitle.textContent = "PyTorch training memory, AMP & FlashAttention lab";
+    labBadge.textContent = "";
+    labSubtitle.textContent = "Account for all 4 training VRAM buckets, test FP16 vs. BF16 precision limits, and trace online tiled softmax.";
+  }
+
+  for (const [c, b] of tabBtns) b.setAttribute("aria-pressed", String(c === mode));
+  panel.replaceChildren();
+  setup({ focused });
+}
+
+function applyHash() {
+  const { key, focused } = parseHash(location.hash);
+  renderMode(key, focused);
+}
+
+window.addEventListener("hashchange", applyHash);
+applyHash();
+</script>
+</body>
+</html>

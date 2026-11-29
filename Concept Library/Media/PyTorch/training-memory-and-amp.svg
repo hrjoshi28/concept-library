@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="430" viewBox="0 0 880 430" role="img" aria-labelledby="title desc">
+  <title id="title">Mixed Precision Bit Layouts, AMP GradScaler, and Four Training Memory Buckets</title>
+  <desc id="desc">Left panel compares IEEE FP32 (1 sign, 8 exponent, 23 mantissa), BF16 (1, 8, 7 — matching FP32 range), and FP16 (1, 5, 10 — narrow range needing GradScaler) alongside the autocast and GradScaler step loop. Right panel shows the four training VRAM buckets (Weights, Gradients, AdamW Optimizer States, Activations) and how micro-batch accumulation plus activation checkpointing shrink the activation footprint.</desc>
+  <defs>
+    <marker id="arr-teal" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 1L6 3.5L0 6" fill="none" stroke="#175c51" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font: 400 24px Georgia, serif; fill: #172e2b; }
+    .subtitle { font: 400 13px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .sec-teal { font: 700 14px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .sec-sub { font: 600 11.5px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .lbl { font: 700 11.5px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .lbl-on { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #fffdf7; }
+    .lbl-dark { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .lbl-warn { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #a33b35; }
+    .mono { font: 600 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .mono-muted { font: 500 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #455d56; }
+    .small { font: 500 11px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .takeaway { font: 600 12.5px system-ui, -apple-system, sans-serif; fill: #fffdf7; }
+  </style>
+
+  <!-- Theme-neutral parchment canvas -->
+  <rect width="880" height="430" rx="22" fill="#f5f4ee"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="title">Mixed Precision (AMP) &amp; 4-Bucket Training Memory</text>
+  <text x="28" y="58" class="subtitle">Exponent bits govern dynamic range (BF16 vs. FP16), while static AdamW state and activations split GPU/unified memory</text>
+
+  <!-- ==================== LEFT PANEL: BIT LAYOUTS & AMP ==================== -->
+  <rect x="28" y="72" width="414" height="314" rx="12" fill="#fffdf7" stroke="#228073" stroke-width="1.3"/>
+  <text x="44" y="95" class="sec-teal">1. Floating-Point Layouts &amp; AMP Step</text>
+
+  <!-- Legend -->
+  <rect x="44"  y="105" width="12" height="12" rx="2" fill="#172e2b"/>
+  <text x="61"  y="115" class="small">Sign</text>
+  <rect x="104" y="105" width="12" height="12" rx="2" fill="#175c51"/>
+  <text x="121" y="115" class="small">Exponent (range)</text>
+  <rect x="234" y="105" width="12" height="12" rx="2" fill="#a33b35"/>
+  <text x="251" y="115" class="small">Narrow exp</text>
+  <rect x="330" y="105" width="12" height="12" rx="2" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="347" y="115" class="small">Mantissa</text>
+
+  <!-- FP32 strip (width = 320px = 10px/bit, x=106..426) -->
+  <text x="44" y="144" class="lbl">FP32</text>
+  <text x="44" y="157" class="mono-muted">32 bit</text>
+  <rect x="106" y="130" width="14"  height="26" rx="3" fill="#172e2b"/>
+  <rect x="122" y="130" width="84"  height="26" rx="3" fill="#175c51"/>
+  <rect x="208" y="130" width="218" height="26" rx="3" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="113" y="147" class="lbl-on" text-anchor="middle">1</text>
+  <text x="164" y="147" class="lbl-on" text-anchor="middle">8 exp (±10³⁸)</text>
+  <text x="317" y="147" class="lbl-dark" text-anchor="middle">23 mantissa (~7 digits)</text>
+
+  <!-- BF16 strip -->
+  <text x="44" y="186" class="lbl">BF16</text>
+  <text x="44" y="199" class="mono-muted">16 bit</text>
+  <rect x="106" y="172" width="14" height="26" rx="3" fill="#172e2b"/>
+  <rect x="122" y="172" width="84" height="26" rx="3" fill="#175c51"/>
+  <rect x="208" y="172" width="76" height="26" rx="3" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="113" y="189" class="lbl-on" text-anchor="middle">1</text>
+  <text x="164" y="189" class="lbl-on" text-anchor="middle">8 exp (±10³⁸)</text>
+  <text x="246" y="189" class="lbl-dark" text-anchor="middle">7 mant.</text>
+  <text x="294" y="189" class="mono">No GradScaler needed</text>
+
+  <!-- FP16 strip -->
+  <text x="44" y="228" class="lbl">FP16</text>
+  <text x="44" y="241" class="mono-muted">16 bit</text>
+  <rect x="106" y="214" width="14"  height="26" rx="3" fill="#172e2b"/>
+  <rect x="122" y="214" width="54"  height="26" rx="3" fill="#a33b35"/>
+  <rect x="178" y="214" width="106" height="26" rx="3" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="113" y="231" class="lbl-on" text-anchor="middle">1</text>
+  <text x="149" y="231" class="lbl-on" text-anchor="middle">5 exp</text>
+  <text x="231" y="231" class="lbl-dark" text-anchor="middle">10 mant.</text>
+  <text x="294" y="225" class="lbl-warn">max 65,504 · min 6e-5</text>
+  <text x="294" y="239" class="mono-muted">needs GradScaler!</text>
+
+  <!-- autocast & GradScaler flow box -->
+  <rect x="44" y="256" width="382" height="116" rx="9" fill="#f5f4ee" stroke="#cad6cd" stroke-width="1.2"/>
+  <text x="56" y="275" class="sec-teal">torch.amp.autocast + GradScaler (FP16)</text>
+  <text x="56" y="294" class="mono">• Cast to 16-bit:  matmul, Linear, Conv, SDPA</text>
+  <text x="56" y="311" class="mono">• Keep in FP32:    Softmax, RMSNorm, CrossEntropy</text>
+  <line x1="56" y1="322" x2="414" y2="322" stroke="#cad6cd" stroke-width="1"/>
+  <text x="56" y="340" class="mono">1. scaler.scale(loss).backward()  (×S avoids underflow)</text>
+  <text x="56" y="357" class="mono">2. scaler.step(opt) → inf/NaN? skip step &amp; S ← S / 2</text>
+
+  <!-- ==================== RIGHT PANEL: 4 TRAINING MEMORY BUCKETS ==================== -->
+  <rect x="456" y="72" width="396" height="314" rx="12" fill="#fffdf7" stroke="#175c51" stroke-width="1.3"/>
+  <text x="472" y="95" class="sec-teal">2. Four Training Memory Buckets</text>
+  <text x="472" y="113" class="sec-sub">Static model state (per param P) vs. dynamic activations</text>
+
+  <!-- 4 Bucket cards -->
+  <rect x="472" y="124" width="364" height="32" rx="6" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="484" y="144" class="lbl">1. Weights</text>
+  <text x="826" y="144" class="mono" text-anchor="end">2 B (16b) + 4 B (FP32 master)</text>
+
+  <rect x="472" y="162" width="364" height="32" rx="6" fill="#e5f2ec" stroke="#228073" stroke-width="1"/>
+  <text x="484" y="182" class="lbl">2. Gradients</text>
+  <text x="826" y="182" class="mono" text-anchor="end">2 B or 4 B / param</text>
+
+  <rect x="472" y="200" width="364" height="32" rx="6" fill="#fdf1df" stroke="#c8944a" stroke-width="1"/>
+  <text x="484" y="220" class="lbl">3. Optimizer (AdamW)</text>
+  <text x="826" y="220" class="mono" text-anchor="end">8 B / param (m, v in FP32)</text>
+
+  <rect x="472" y="238" width="364" height="32" rx="6" fill="#faeae8" stroke="#d48983" stroke-width="1.2"/>
+  <text x="484" y="258" class="lbl-warn">4. Activations</text>
+  <text x="826" y="258" class="lbl-warn" text-anchor="end">O(B · T · L · D) — dominates!</text>
+
+  <!-- Stacked comparison bars -->
+  <text x="472" y="292" class="sec-sub">Standard full-batch step (high peak VRAM)</text>
+  <g stroke="#fffdf7" stroke-width="1">
+    <rect x="472" y="299" width="56"  height="24" rx="4" fill="#175c51"/>
+    <rect x="528" y="299" width="28"  height="24" rx="2" fill="#3a8b7d"/>
+    <rect x="556" y="299" width="76"  height="24" rx="2" fill="#c8944a"/>
+    <rect x="632" y="299" width="204" height="24" rx="4" fill="#a33b35"/>
+  </g>
+  <text x="500" y="315" class="lbl-on" text-anchor="middle">W</text>
+  <text x="542" y="315" class="lbl-on" text-anchor="middle">G</text>
+  <text x="594" y="315" class="lbl-on" text-anchor="middle">AdamW</text>
+  <text x="734" y="315" class="lbl-on" text-anchor="middle">Activations (saved for bwd)</text>
+
+  <text x="472" y="344" class="sec-sub">Micro-batch accum + checkpoint(use_reentrant=False)</text>
+  <g stroke="#fffdf7" stroke-width="1">
+    <rect x="472" y="351" width="56" height="24" rx="4" fill="#175c51"/>
+    <rect x="528" y="351" width="28" height="24" rx="2" fill="#3a8b7d"/>
+    <rect x="556" y="351" width="76" height="24" rx="2" fill="#c8944a"/>
+    <rect x="632" y="351" width="44" height="24" rx="4" fill="#a33b35"/>
+  </g>
+  <rect x="680" y="351" width="156" height="24" rx="4" fill="none" stroke="#175c51" stroke-width="1.2" stroke-dasharray="4 3"/>
+  <text x="500" y="367" class="lbl-on" text-anchor="middle">W</text>
+  <text x="542" y="367" class="lbl-on" text-anchor="middle">G</text>
+  <text x="594" y="367" class="lbl-on" text-anchor="middle">AdamW</text>
+  <text x="654" y="367" class="lbl-on" text-anchor="middle">Act</text>
+  <text x="758" y="367" class="lbl" text-anchor="middle">VRAM freed (+33% fwd)</text>
+
+  <!-- ==================== BOTTOM TAKEAWAY STRIP ==================== -->
+  <rect x="28" y="394" width="824" height="26" rx="8" fill="#175c51"/>
+  <text x="440" y="411.5" class="takeaway" text-anchor="middle">Mixed-precision AdamW uses ~16 B/param static state · Checkpointing &amp; micro-batching slash activation memory</text>
+</svg>

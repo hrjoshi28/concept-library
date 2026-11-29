@@ -344,7 +344,10 @@ article img:is(
   [src$="broadcasting.svg"],
   [src$="mask-operations.svg"],
   [src$="uncertainty-and-simd.svg"],
-  [src$="execution-visibility-stack.svg"]
+  [src$="execution-visibility-stack.svg"],
+  [src$="tensor-storage-header.svg"],
+  [src$="autograd-dag-flow.svg"],
+  [src$="training-memory-and-amp.svg"]
 ) {
   content-visibility: visible;
   display: block;
@@ -436,6 +439,144 @@ article img:is(
 @media (max-width: 500px) {
   .note-explorer.stack-explorer {
     height: 890px;
+  }
+}
+
+.note-explorer.pytorch-storage-lab {
+  height: 700px;
+}
+
+.note-explorer.pytorch-storage-lab[src$="-only"],
+.note-explorer.pytorch-storage-lab[src$="#storage-only"] {
+  height: 640px;
+}
+
+.note-explorer.pytorch-storage-lab[src$="#version-only"] {
+  height: 510px;
+}
+
+@media (max-width: 640px) {
+  .note-explorer.pytorch-storage-lab {
+    height: 960px;
+  }
+
+  .note-explorer.pytorch-storage-lab[src$="-only"],
+  .note-explorer.pytorch-storage-lab[src$="#storage-only"] {
+    height: 900px;
+  }
+
+  .note-explorer.pytorch-storage-lab[src$="#version-only"] {
+    height: 720px;
+  }
+}
+
+@media (max-width: 480px) {
+  .note-explorer.pytorch-storage-lab {
+    height: 1040px;
+  }
+
+  .note-explorer.pytorch-storage-lab[src$="-only"],
+  .note-explorer.pytorch-storage-lab[src$="#storage-only"] {
+    height: 970px;
+  }
+
+  .note-explorer.pytorch-storage-lab[src$="#version-only"] {
+    height: 780px;
+  }
+}
+
+.note-explorer.pytorch-autograd-lab {
+  height: 700px;
+}
+
+.note-explorer.pytorch-autograd-lab[src$="-only"],
+.note-explorer.pytorch-autograd-lab[src$="#dag-only"] {
+  height: 635px;
+}
+
+.note-explorer.pytorch-autograd-lab[src$="#modes-only"] {
+  height: 615px;
+}
+
+@media (max-width: 680px) {
+  .note-explorer.pytorch-autograd-lab {
+    height: 960px;
+  }
+
+  .note-explorer.pytorch-autograd-lab[src$="-only"],
+  .note-explorer.pytorch-autograd-lab[src$="#dag-only"] {
+    height: 900px;
+  }
+
+  .note-explorer.pytorch-autograd-lab[src$="#modes-only"] {
+    height: 870px;
+  }
+}
+
+@media (max-width: 480px) {
+  .note-explorer.pytorch-autograd-lab {
+    height: 1080px;
+  }
+
+  .note-explorer.pytorch-autograd-lab[src$="-only"],
+  .note-explorer.pytorch-autograd-lab[src$="#dag-only"] {
+    height: 1000px;
+  }
+
+  .note-explorer.pytorch-autograd-lab[src$="#modes-only"] {
+    height: 1040px;
+  }
+}
+
+.note-explorer.pytorch-memory-lab {
+  height: 680px;
+}
+
+.note-explorer.pytorch-memory-lab[src$="-only"],
+.note-explorer.pytorch-memory-lab[src$="#memory-only"],
+.note-explorer.pytorch-memory-lab[src$="#amp-only"] {
+  height: 585px;
+}
+
+.note-explorer.pytorch-memory-lab[src$="#flash-only"] {
+  height: 635px;
+}
+
+@media (max-width: 660px) {
+  .note-explorer.pytorch-memory-lab {
+    height: 950px;
+  }
+
+  .note-explorer.pytorch-memory-lab[src$="-only"],
+  .note-explorer.pytorch-memory-lab[src$="#memory-only"] {
+    height: 810px;
+  }
+
+  .note-explorer.pytorch-memory-lab[src$="#amp-only"] {
+    height: 850px;
+  }
+
+  .note-explorer.pytorch-memory-lab[src$="#flash-only"] {
+    height: 910px;
+  }
+}
+
+@media (max-width: 480px) {
+  .note-explorer.pytorch-memory-lab {
+    height: 1040px;
+  }
+
+  .note-explorer.pytorch-memory-lab[src$="-only"],
+  .note-explorer.pytorch-memory-lab[src$="#memory-only"] {
+    height: 900px;
+  }
+
+  .note-explorer.pytorch-memory-lab[src$="#amp-only"] {
+    height: 940px;
+  }
+
+  .note-explorer.pytorch-memory-lab[src$="#flash-only"] {
+    height: 1000px;
   }
 }
 

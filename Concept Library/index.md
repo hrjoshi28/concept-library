@@ -21,6 +21,19 @@ Build NumPy from first principles — one concept at a time, with zero skipped p
 | **III. Selection, Ordering & Contraction** | 08–11 | Boolean masking & `np.where`, fancy gather/scatter, sorting/top-$k$/`searchsorted`/`unique`, linear algebra, `einsum` & thin SVD |
 | **IV. Mastery, Synthesis & Beyond** | 12–14 | Byte strides & memory layout, production ML/scientific capstones, and bridging NumPy to Numba, JAX, `torch.compile`, and Triton |
 
+## PyTorch foundations
+
+[**PyTorch Foundations — 14-Chapter Sequential Track**](PyTorch%20Foundations/index.md)
+
+Build PyTorch from computational first principles — bridging cleanly from NumPy into `UntypedStorage`, reverse-mode autograd, `nn.Module`, mixed precision, FlashAttention, GQA KV-Cache, and `torch.compile`, with interactive visual labs. [Start at Chapter 01 →](PyTorch%20Foundations/01%20-%20From%20NumPy%20to%20PyTorch%20Tensors.md)
+
+| Stage | Chapters | What you internalize |
+| --- | --- | --- |
+| **I. Tensors, Storage & Autograd** | 01–04 | NumPy→PyTorch bridge & tensor puzzles, `UntypedStorage` & element strides, reverse-mode DAGs & raw SGD, `_version` counters & grad modes |
+| **II. Modules, Custom Autograd & Training** | 05–08 | `nn.Module` lifecycle, Inverted Dropout & `SwiGLU`, custom `autograd.Function` (RMSNorm) & `gradcheck`, canonical training loop & uneven grad accumulation, `DataLoader` & collation |
+| **III. Hardware, Memory & LLM Primitives** | 09–12 | Async CPU/GPU/MPS execution, 4-bucket VRAM accounting, AMP & checkpointing, RoPE & GQA KV-Cache, Online Tiled FlashAttention |
+| **IV. Compilation, Profiling & Synthesis** | 13–14 | `torch.compile` (Dynamo/Inductor), graph breaks & `torch.profiler`, and an end-to-end mini-Transformer training & streaming-decode capstone |
+
 ## Coding prep
 
 [**Data Structures and Algorithms**](DSA/index.md)

@@ -6,7 +6,10 @@
   [src$="broadcasting.svg"],
   [src$="mask-operations.svg"],
   [src$="uncertainty-and-simd.svg"],
-  [src$="execution-visibility-stack.svg"]
+  [src$="execution-visibility-stack.svg"],
+  [src$="tensor-storage-header.svg"],
+  [src$="autograd-dag-flow.svg"],
+  [src$="training-memory-and-amp.svg"]
 ) {
   display: block;
   max-width: 100%;
@@ -22,7 +25,10 @@
 .markdown-rendered p:has(> a.internal-link[href*="broadcasting-explorer.htm"]),
 .markdown-rendered p:has(> a.internal-link[href*="mask-explorer.htm"]),
 .markdown-rendered p:has(> a.internal-link[href*="tensor-lab.htm"]),
-.markdown-rendered p:has(> a.internal-link[href*="execution-stack-explorer.htm"]) {
+.markdown-rendered p:has(> a.internal-link[href*="execution-stack-explorer.htm"]),
+.markdown-rendered p:has(> a.internal-link[href*="storage-strides-lab.htm"]),
+.markdown-rendered p:has(> a.internal-link[href*="autograd-dag-lab.htm"]),
+.markdown-rendered p:has(> a.internal-link[href*="training-memory-lab.htm"]) {
   display: none;
 }
 

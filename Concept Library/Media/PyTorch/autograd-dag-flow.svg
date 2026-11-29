@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="390" viewBox="0 0 880 390" role="img" aria-labelledby="title desc">
+  <title id="title">Dynamic Autograd Computation Graph and Reverse-Mode Gradient Accumulation</title>
+  <desc id="desc">Top panel illustrates the forward pass building a dynamic diamond DAG for p = x*y, h = p + x, z = h^2 with x=2 and y=3, recording grad_fn pointers and saved tensors. Bottom panel shows reverse-topological backward propagation from z=64 through h and p, accumulating (+=) both branch gradients into x.grad (16 + 48 = 64) and highlighting how a buggy assignment (=) would overwrite 16 with 48.</desc>
+  <defs>
+    <marker id="arr-teal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 1L7 4L0 7" fill="none" stroke="#175c51" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-bwd" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 1L7 4L0 7" fill="none" stroke="#1b6b5d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-warn" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0 1L7 4L0 7" fill="none" stroke="#a33b35" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font: 400 24px Georgia, serif; fill: #172e2b; }
+    .subtitle { font: 400 13px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .sec-teal { font: 700 13.5px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .sec-warn { font: 700 13.5px system-ui, -apple-system, sans-serif; fill: #a33b35; }
+    .node-head { font: 700 12px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .node-head-on { font: 700 12px ui-monospace, Menlo, Consolas, monospace; fill: #fffdf7; }
+    .node-sub { font: 500 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #455d56; }
+    .node-sub-on { font: 500 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #d3ece2; }
+    .edge-lbl { font: 600 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #175c51; }
+    .edge-warn { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #a33b35; }
+    .pill-teal { font: 700 10.5px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .pill-warn { font: 700 10.5px system-ui, -apple-system, sans-serif; fill: #8c2f2a; }
+    .takeaway { font: 600 12.5px system-ui, -apple-system, sans-serif; fill: #fffdf7; }
+  </style>
+
+  <!-- Theme-neutral parchment canvas -->
+  <rect width="880" height="390" rx="22" fill="#f5f4ee"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="title">Dynamic Autograd DAG &amp; Reverse-Mode Accumulation</text>
+  <text x="28" y="58" class="subtitle">Diamond DAG: p = x·y, h = p + x, z = h² (x = 2, y = 3) — reverse topo order accumulates all branches with +=</text>
+
+  <!-- ==================== TOP PANEL: FORWARD PASS ==================== -->
+  <rect x="28" y="70" width="824" height="132" rx="12" fill="#fffdf7" stroke="#228073" stroke-width="1.3"/>
+  <text x="44" y="91" class="sec-teal">1. Forward Pass (left → right)</text>
+  <rect x="260" y="77" width="212" height="19" rx="9.5" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="366" y="90" class="pill-teal" text-anchor="middle">Records grad_fn + saved_tensors</text>
+  <text x="836" y="91" class="node-sub" text-anchor="end">Topo order: x, y → p → h → z</text>
+
+  <!-- Leaf x -->
+  <rect x="44" y="102" width="122" height="40" rx="8" fill="#d3ece2" stroke="#175c51" stroke-width="1.3"/>
+  <text x="105" y="119" class="node-head" text-anchor="middle">x = 2.0</text>
+  <text x="105" y="134" class="node-sub" text-anchor="middle">leaf · req_grad</text>
+
+  <!-- Leaf y -->
+  <rect x="44" y="152" width="122" height="40" rx="8" fill="#d3ece2" stroke="#175c51" stroke-width="1.3"/>
+  <text x="105" y="169" class="node-head" text-anchor="middle">y = 3.0</text>
+  <text x="105" y="184" class="node-sub" text-anchor="middle">leaf · req_grad</text>
+
+  <!-- Node p = x * y -->
+  <rect x="234" y="142" width="174" height="50" rx="8" fill="#f5f4ee" stroke="#228073" stroke-width="1.2"/>
+  <text x="321" y="162" class="node-head" text-anchor="middle">p = x · y = 6.0</text>
+  <text x="321" y="180" class="node-sub" text-anchor="middle">MulBackward (saves x, y)</text>
+
+  <!-- Node h = p + x -->
+  <rect x="468" y="112" width="160" height="50" rx="8" fill="#f5f4ee" stroke="#228073" stroke-width="1.2"/>
+  <text x="548" y="132" class="node-head" text-anchor="middle">h = p + x = 8.0</text>
+  <text x="548" y="150" class="node-sub" text-anchor="middle">AddBackward0</text>
+
+  <!-- Output z = h^2 -->
+  <rect x="688" y="112" width="148" height="50" rx="8" fill="#175c51"/>
+  <text x="762" y="132" class="node-head-on" text-anchor="middle">z = h² = 64.0</text>
+  <text x="762" y="150" class="node-sub-on" text-anchor="middle">PowBackward (h=8)</text>
+
+  <!-- Forward arrows -->
+  <g fill="none" stroke="#175c51" stroke-width="1.5" marker-end="url(#arr-teal)">
+    <!-- Direct top branch x -> h -->
+    <path d="M166 116 C280 104, 370 112, 464 126"/>
+    <!-- Lower branch x -> p -->
+    <path d="M166 130 L230 156"/>
+    <!-- y -> p -->
+    <path d="M166 172 L230 172"/>
+    <!-- p -> h -->
+    <path d="M408 164 L464 146"/>
+    <!-- h -> z -->
+    <path d="M628 137 L684 137"/>
+  </g>
+  <text x="318" y="109" class="edge-lbl" text-anchor="middle">Branch B (skip path)</text>
+  <text x="196" y="154" class="edge-lbl" text-anchor="middle">Branch A</text>
+
+  <!-- ==================== BOTTOM PANEL: BACKWARD PASS ==================== -->
+  <rect x="28" y="212" width="824" height="136" rx="12" fill="#fffdf7" stroke="#175c51" stroke-width="1.4"/>
+  <text x="44" y="233" class="sec-teal">2. Backward Pass (right → left in reverse topo order: z → h → p → x, y)</text>
+  <rect x="684" y="219" width="152" height="19" rx="9.5" fill="#faeae8" stroke="#d48983" stroke-width="1"/>
+  <text x="760" y="232" class="pill-warn" text-anchor="middle">Never use '=' on .grad!</text>
+
+  <!-- Backward Node z -->
+  <rect x="720" y="250" width="116" height="44" rx="8" fill="#175c51"/>
+  <text x="778" y="269" class="node-head-on" text-anchor="middle">z.backward()</text>
+  <text x="778" y="285" class="node-sub-on" text-anchor="middle">dz/dz = 1.0</text>
+
+  <!-- Backward Node h -->
+  <rect x="546" y="250" width="114" height="44" rx="8" fill="#d3ece2" stroke="#175c51" stroke-width="1.2"/>
+  <text x="603" y="269" class="node-head" text-anchor="middle">dh = 16.0</text>
+  <text x="603" y="285" class="node-sub" text-anchor="middle">1.0 × 2h</text>
+
+  <!-- Backward Node p -->
+  <rect x="372" y="288" width="114" height="46" rx="8" fill="#d3ece2" stroke="#175c51" stroke-width="1.2"/>
+  <text x="429" y="307" class="node-head" text-anchor="middle">dp = 16.0</text>
+  <text x="429" y="324" class="node-sub" text-anchor="middle">×y→x · ×x→y</text>
+
+  <!-- Leaf x.grad accumulation box -->
+  <rect x="44" y="246" width="236" height="50" rx="8" fill="#d3ece2" stroke="#175c51" stroke-width="1.5"/>
+  <text x="56" y="266" class="node-head">x.grad += 16.0 + 48.0 = 64.0</text>
+  <text x="56" y="284" class="edge-warn">Buggy '=' overwrites → 48.0 (WRONG!)</text>
+
+  <!-- Leaf y.grad box -->
+  <rect x="44" y="302" width="236" height="36" rx="8" fill="#f5f4ee" stroke="#228073" stroke-width="1.2"/>
+  <text x="56" y="324" class="node-head">y.grad += 16.0 × 2.0 = 32.0</text>
+
+  <!-- Backward arrows (right to left) -->
+  <g fill="none" stroke="#1b6b5d" stroke-width="1.6" marker-end="url(#arr-bwd)">
+    <!-- z -> h -->
+    <path d="M720 272 L664 272"/>
+    <!-- h -> x (Branch B direct) -->
+    <path d="M546 262 L284 262"/>
+    <!-- h -> p -->
+    <path d="M546 282 L490 304"/>
+    <!-- p -> x (Branch A) -->
+    <path d="M372 302 L284 282"/>
+    <!-- p -> y -->
+    <path d="M372 320 L284 320"/>
+  </g>
+  <text x="692" y="264" class="edge-lbl" text-anchor="middle">×2h</text>
+  <text x="415" y="255" class="edge-lbl" text-anchor="middle">Branch B: += 16.0</text>
+  <text x="328" y="285" class="edge-lbl" text-anchor="middle">+= 48.0</text>
+  <text x="328" y="335" class="edge-lbl" text-anchor="middle">+= 32.0</text>
+
+  <!-- ==================== BOTTOM TAKEAWAY STRIP ==================== -->
+  <rect x="28" y="356" width="824" height="24" rx="7" fill="#175c51"/>
+  <text x="440" y="372" class="takeaway" text-anchor="middle">Reverse topo order guarantees upstream grads finish first · += sums every path; non-leaf grads are freed unless retain_grad()</text>
+</svg>

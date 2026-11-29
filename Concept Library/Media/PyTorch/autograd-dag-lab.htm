@@ -1,0 +1,993 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyTorch Autograd DAG &amp; Grad Modes Lab</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #175c51;
+    --on: #fffdf7;
+    --error: #a33b35;
+    --warn-bg: #faeae8;
+    --warn-line: #d48983;
+    --warn-ink: #8c2f2a;
+    --amber-bg: #fdf1df;
+    --amber-line: #c8944a;
+    --amber-ink: #7c4610;
+    --code-bg: #eef2ec;
+    --badge-bg: rgba(23, 92, 81, 0.10);
+    font: 14.5px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #a7e1cf;
+    --on: #132b25;
+    --error: #f8aca5;
+    --warn-bg: rgba(248, 172, 165, 0.14);
+    --warn-line: #a85c56;
+    --warn-ink: #f8aca5;
+    --amber-bg: rgba(226, 178, 102, 0.14);
+    --amber-line: #b0803f;
+    --amber-ink: #f2cf91;
+    --code-bg: #15211f;
+    --badge-bg: rgba(167, 225, 207, 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #192725;
+      --tile: #233331;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #2d5148;
+      --accent: #a7e1cf;
+      --on: #132b25;
+      --error: #f8aca5;
+      --warn-bg: rgba(248, 172, 165, 0.14);
+      --warn-line: #a85c56;
+      --warn-ink: #f8aca5;
+      --amber-bg: rgba(226, 178, 102, 0.14);
+      --amber-line: #b0803f;
+      --amber-ink: #f2cf91;
+      --code-bg: #15211f;
+      --badge-bg: rgba(167, 225, 207, 0.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: transparent; }
+  main {
+    padding: clamp(.7rem, 2.4vw, 1.25rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  .lab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .35rem .75rem;
+  }
+  .lab-badge {
+    display: none;
+    align-items: center;
+    padding: .18rem .55rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    font: 600 .74rem/1.3 system-ui, sans-serif;
+    letter-spacing: .02em;
+  }
+  main[data-focused="true"] .lab-badge { display: inline-flex; }
+  main[data-focused="true"] nav#tabs { display: none; }
+  h1 { font: 400 clamp(1.3rem, 3.5vw, 1.72rem)/1.12 Georgia, serif; margin: 0; }
+  .subtitle { margin: .26rem 0 .48rem; color: var(--muted); font-size: .9rem; }
+  nav#tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .45rem;
+    margin: .45rem 0 .7rem;
+    padding-bottom: .55rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .34rem .5rem;
+    margin: .4rem 0 .55rem;
+  }
+  .group-label {
+    font-size: .73rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  button {
+    min-height: 1.98rem;
+    font: inherit;
+    font-size: .83rem;
+    color: var(--ink);
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .22rem .54rem;
+    cursor: pointer;
+    transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  button.warn-on[aria-pressed="true"] {
+    background: var(--error);
+    border-color: var(--error);
+    color: #fffdf7;
+  }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .slider-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .18rem .5rem;
+    font: 600 .8rem ui-monospace, Menlo, monospace;
+  }
+  .slider-wrap input[type="range"] { width: 5.2rem; accent-color: var(--accent); }
+
+  /* Topo queue strip */
+  .topo-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .28rem;
+    margin: .4rem 0 .55rem;
+    padding: .42rem .55rem;
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+  }
+  .topo-pill {
+    padding: .14rem .46rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    font: 600 .76rem ui-monospace, Menlo, monospace;
+    color: var(--muted);
+  }
+  .topo-pill.done {
+    background: var(--active);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .topo-pill.current {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on);
+  }
+  .topo-arrow { color: var(--muted); font-size: .78rem; user-select: none; }
+
+  /* Node cards grid */
+  .dag-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .45rem;
+    margin-bottom: .55rem;
+  }
+  .node-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    padding: .42rem .52rem;
+    display: flex;
+    flex-direction: column;
+    gap: .16rem;
+  }
+  .node-card.leaf { border-left: 3px solid var(--accent); }
+  .node-card.active {
+    background: var(--active);
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .node-card.target {
+    background: var(--amber-bg);
+    border-color: var(--amber-line);
+  }
+  .node-card.clobbered {
+    background: var(--warn-bg);
+    border-color: var(--warn-line);
+  }
+  .nc-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: .25rem;
+  }
+  .nc-name { font: 700 .84rem ui-monospace, Menlo, monospace; color: var(--ink); }
+  .nc-tag {
+    font: 600 .66rem system-ui, sans-serif;
+    padding: .06rem .34rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    color: var(--accent);
+  }
+  .nc-expr { font: 500 .74rem ui-monospace, Menlo, monospace; color: var(--muted); }
+  .nc-vals {
+    display: flex;
+    justify-content: space-between;
+    font: 700 .78rem ui-monospace, Menlo, monospace;
+    margin-top: .1rem;
+  }
+  .nc-grad { color: var(--accent); }
+  .node-card.clobbered .nc-grad { color: var(--warn-ink); }
+  .nc-fn { font: 500 .68rem ui-monospace, Menlo, monospace; color: var(--muted); }
+
+  .out {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: .81rem/1.45 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: .48rem .62rem;
+    border-radius: .5rem;
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .out.warn {
+    background: var(--warn-bg);
+    border-color: var(--warn-line);
+    color: var(--warn-ink);
+  }
+
+  /* Tab 2: Grad Modes + Leak Simulator */
+  .flags-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .42rem;
+    margin-bottom: .6rem;
+  }
+  .flag-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .48rem;
+    padding: .38rem .52rem;
+  }
+  .flag-card.ok { background: var(--active); border-color: var(--accent); }
+  .flag-card.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .flag-card.amber { background: var(--amber-bg); border-color: var(--amber-line); }
+  .flag-k { font-size: .68rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+  .flag-v { font: 700 .83rem/1.3 ui-monospace, Menlo, monospace; color: var(--ink); margin-top: .08rem; }
+  .flag-card.ok .flag-v { color: var(--accent); }
+  .flag-card.warn .flag-v { color: var(--warn-ink); }
+  .flag-card.amber .flag-v { color: var(--amber-ink); }
+
+  .leak-box {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    padding: .55rem .68rem;
+    margin-top: .55rem;
+  }
+  .leak-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .4rem;
+    margin-bottom: .45rem;
+  }
+  .leak-title { font-weight: 700; font-size: .88rem; }
+  .ram-track {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: .28rem;
+    margin: .45rem 0;
+  }
+  .ram-slot {
+    min-height: 2.35rem;
+    border-radius: .38rem;
+    border: 1px dashed var(--line);
+    background: var(--paper);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font: 600 .72rem/1.15 ui-monospace, Menlo, monospace;
+    color: var(--muted);
+    padding: .15rem;
+  }
+  .ram-slot.leaked {
+    border-style: solid;
+    background: var(--warn-bg);
+    border-color: var(--warn-line);
+    color: var(--warn-ink);
+  }
+  .ram-slot.freed {
+    border-style: solid;
+    background: var(--active);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  @media (max-width: 680px) {
+    .dag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .flags-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .ram-track { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (max-width: 420px) {
+    .flags-grid { grid-template-columns: 1fr; }
+  }
+</style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
+<main id="lab-root">
+  <div class="lab-header">
+    <h1 id="lab-title">PyTorch autograd &amp; grad modes lab</h1>
+    <span class="lab-badge" id="lab-badge"></span>
+  </div>
+  <p class="subtitle" id="lab-subtitle">Step through reverse-mode topological backprop and compare detach(), no_grad(), and inference_mode().</p>
+  <nav aria-label="Choose lab section" id="tabs"></nav>
+  <section id="panel"></section>
+</main>
+<script>
+"use strict";
+
+const rootMain = document.querySelector("#lab-root");
+const labTitle = document.querySelector("#lab-title");
+const labBadge = document.querySelector("#lab-badge");
+const labSubtitle = document.querySelector("#lab-subtitle");
+const tabsNav = document.querySelector("#tabs");
+const panel = document.querySelector("#panel");
+
+function el(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  if (text !== "") node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function btn(text, onClick) {
+  const node = el("button", text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function fmt(v) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  const rounded = Math.round(v * 1000) / 1000;
+  return Object.is(rounded, -0) ? "0" : String(rounded);
+}
+
+/* ==================== TAB 1: REVERSE-MODE DIAMOND DAG STEPPER ==================== */
+const DAG_PRESETS = {
+  diamond: {
+    label: "Diamond DAG (Ch 05)",
+    summary: "h = x*y + x;  z = h*h + x**3 + relu(h + x)",
+    leaves: [
+      { id: "x", label: "x", min: -2, max: 3, step: 0.5, init: 2.0 },
+      { id: "y", label: "y", min: -2, max: 3, step: 0.5, init: 3.0 },
+    ],
+    build(vals) {
+      const x = vals.x;
+      const y = vals.y;
+      const p = x * y;
+      const h = p + x;
+      const h2 = h * h;
+      const x3 = x * x * x;
+      const s = h + x;
+      const r = s > 0 ? s : 0;
+      const z = h2 + x3 + r;
+      const nodes = [
+        { id: "x", expr: "leaf input", data: x, isLeaf: true, gradFn: "None", bwd: null },
+        { id: "y", expr: "leaf input", data: y, isLeaf: true, gradFn: "None", bwd: null },
+        {
+          id: "p", expr: "x * y", data: p, isLeaf: false, gradFn: "MulBackward",
+          bwd: (g) => [
+            { to: "x", delta: g * y, desc: `x.grad op ${fmt(g)}×y(${fmt(y)}) = ${fmt(g * y)}` },
+            { to: "y", delta: g * x, desc: `y.grad op ${fmt(g)}×x(${fmt(x)}) = ${fmt(g * x)}` },
+          ],
+        },
+        {
+          id: "h", expr: "p + x", data: h, isLeaf: false, gradFn: "AddBackward",
+          bwd: (g) => [
+            { to: "p", delta: g, desc: `p.grad op ${fmt(g)}` },
+            { to: "x", delta: g, desc: `x.grad op ${fmt(g)} (skip branch!)` },
+          ],
+        },
+        {
+          id: "h2", expr: "h * h", data: h2, isLeaf: false, gradFn: "MulBackward",
+          bwd: (g) => [{ to: "h", delta: g * 2 * h, desc: `h.grad op ${fmt(g)}×2h(${fmt(2 * h)}) = ${fmt(g * 2 * h)}` }],
+        },
+        {
+          id: "x3", expr: "x ** 3", data: x3, isLeaf: false, gradFn: "PowBackward",
+          bwd: (g) => [{ to: "x", delta: g * 3 * x * x, desc: `x.grad op ${fmt(g)}×3x²(${fmt(3 * x * x)}) = ${fmt(g * 3 * x * x)}` }],
+        },
+        {
+          id: "r", expr: "relu(h + x)", data: r, isLeaf: false, gradFn: "ReluBackward",
+          bwd: (g) => {
+            const gate = s > 0 ? 1 : 0;
+            return [
+              { to: "h", delta: g * gate, desc: `h.grad op ${fmt(g)}×ReLU'(${fmt(s)})=${fmt(g * gate)}` },
+              { to: "x", delta: g * gate, desc: `x.grad op ${fmt(g)}×ReLU'(${fmt(s)})=${fmt(g * gate)}` },
+            ];
+          },
+        },
+        {
+          id: "z", expr: "h2 + x3 + r", data: z, isLeaf: false, gradFn: "AddBackward",
+          bwd: (g) => [
+            { to: "h2", delta: g, desc: `h2.grad op ${fmt(g)}` },
+            { to: "x3", delta: g, desc: `x3.grad op ${fmt(g)}` },
+            { to: "r", delta: g, desc: `r.grad op ${fmt(g)}` },
+          ],
+        },
+      ];
+      return { nodes, revOrder: ["z", "r", "x3", "h2", "h", "p"] };
+    },
+  },
+  chain: {
+    label: "Chain + ReLU(0)",
+    summary: "z = relu(a * b + c) ** 2   (note: ReLU'(0.0) == 0.0)",
+    leaves: [
+      { id: "a", label: "a", min: -2, max: 3, step: 0.5, init: 2.0 },
+      { id: "b", label: "b", min: -2, max: 3, step: 0.5, init: 1.0 },
+      { id: "c", label: "c", min: -3, max: 3, step: 0.5, init: -2.0 },
+    ],
+    build(vals) {
+      const { a, b, c } = vals;
+      const m = a * b;
+      const s = m + c;
+      const r = s > 0 ? s : 0;
+      const z = r * r;
+      const nodes = [
+        { id: "a", expr: "leaf input", data: a, isLeaf: true, gradFn: "None", bwd: null },
+        { id: "b", expr: "leaf input", data: b, isLeaf: true, gradFn: "None", bwd: null },
+        { id: "c", expr: "leaf input", data: c, isLeaf: true, gradFn: "None", bwd: null },
+        {
+          id: "m", expr: "a * b", data: m, isLeaf: false, gradFn: "MulBackward",
+          bwd: (g) => [
+            { to: "a", delta: g * b, desc: `a.grad op ${fmt(g)}×b(${fmt(b)}) = ${fmt(g * b)}` },
+            { to: "b", delta: g * a, desc: `b.grad op ${fmt(g)}×a(${fmt(a)}) = ${fmt(g * a)}` },
+          ],
+        },
+        {
+          id: "s", expr: "m + c", data: s, isLeaf: false, gradFn: "AddBackward",
+          bwd: (g) => [
+            { to: "m", delta: g, desc: `m.grad op ${fmt(g)}` },
+            { to: "c", delta: g, desc: `c.grad op ${fmt(g)}` },
+          ],
+        },
+        {
+          id: "r", expr: "relu(s)", data: r, isLeaf: false, gradFn: "ReluBackward",
+          bwd: (g) => {
+            const gate = s > 0 ? 1 : 0;
+            return [{ to: "s", delta: g * gate, desc: `s.grad op ${fmt(g)}×${gate} (s=${fmt(s)} ⇒ ReLU'=${gate})` }];
+          },
+        },
+        {
+          id: "z", expr: "r ** 2", data: z, isLeaf: false, gradFn: "PowBackward",
+          bwd: (g) => [{ to: "r", delta: g * 2 * r, desc: `r.grad op ${fmt(g)}×2r(${fmt(2 * r)}) = ${fmt(g * 2 * r)}` }],
+        },
+      ];
+      return { nodes, revOrder: ["z", "r", "s", "m"] };
+    },
+  },
+  selfReuse: {
+    label: "Self-Reuse (u+u)*(u⁻¹)",
+    summary: "z = (u + u) * (u ** -1)   (exact constant 2 ⇒ dz/du == 0!)",
+    leaves: [
+      { id: "u", label: "u", min: 0.5, max: 4.0, step: 0.5, init: 2.0 },
+    ],
+    build(vals) {
+      const u = vals.u;
+      const d = u + u;
+      const inv = 1 / u;
+      const z = d * inv;
+      const nodes = [
+        { id: "u", expr: "leaf input", data: u, isLeaf: true, gradFn: "None", bwd: null },
+        {
+          id: "d", expr: "u + u", data: d, isLeaf: false, gradFn: "AddBackward",
+          bwd: (g) => [
+            { to: "u", delta: g, desc: `u.grad op +${fmt(g)} (left u)` },
+            { to: "u", delta: g, desc: `u.grad op +${fmt(g)} (right u)` },
+          ],
+        },
+        {
+          id: "inv", expr: "u ** -1", data: inv, isLeaf: false, gradFn: "PowBackward",
+          bwd: (g) => [{ to: "u", delta: g * (-1 / (u * u)), desc: `u.grad op ${fmt(g)}×(-u⁻²) = ${fmt(g * (-1 / (u * u)))}` }],
+        },
+        {
+          id: "z", expr: "d * inv", data: z, isLeaf: false, gradFn: "MulBackward",
+          bwd: (g) => [
+            { to: "d", delta: g * inv, desc: `d.grad op ${fmt(g)}×inv(${fmt(inv)}) = ${fmt(g * inv)}` },
+            { to: "inv", delta: g * d, desc: `inv.grad op ${fmt(g)}×d(${fmt(d)}) = ${fmt(g * d)}` },
+          ],
+        },
+      ];
+      return { nodes, revOrder: ["z", "inv", "d"] };
+    },
+  },
+};
+
+function renderDagTab() {
+  let presetKey = "diamond";
+  let vals = { x: 2.0, y: 3.0 };
+  let buggyOverwrite = false;
+  let phase = "backward"; // "forward" | "topo" | "backward"
+  let bwdStep = 6; // how many revOrder nodes have propagated
+
+  const presetRow = el("div", "", "controls");
+  presetRow.append(el("span", "Graph", "group-label"));
+  const presetBtns = Object.entries(DAG_PRESETS).map(([k, spec]) => {
+    const b = btn(spec.label, () => {
+      presetKey = k;
+      vals = {};
+      for (const lf of spec.leaves) vals[lf.id] = lf.init;
+      phase = "forward";
+      bwdStep = 0;
+      render();
+    });
+    presetRow.append(b);
+    return [k, b];
+  });
+
+  const actionRow = el("div", "", "controls");
+  const slidersBox = el("div", "", "controls");
+  const topoBar = el("div", "", "topo-bar");
+  const dagGrid = el("div", "", "dag-grid");
+  const statusOut = el("div", "", "out");
+  statusOut.setAttribute("role", "status");
+
+  const btnFwd = btn("1. Forward", () => { phase = "forward"; bwdStep = 0; render(); });
+  const btnTopo = btn("2. Topo Sort", () => { phase = "topo"; bwdStep = 0; render(); });
+  const btnStep = btn("3. Step Backward →", () => {
+    const maxSteps = DAG_PRESETS[presetKey].build(vals).revOrder.length;
+    phase = "backward";
+    bwdStep = Math.min(maxSteps, bwdStep + 1);
+    render();
+  });
+  const btnRunAll = btn("Run All Backward", () => {
+    const maxSteps = DAG_PRESETS[presetKey].build(vals).revOrder.length;
+    phase = "backward";
+    bwdStep = maxSteps;
+    render();
+  });
+  const btnAccumOk = btn("Correct: +=", () => { buggyOverwrite = false; render(); });
+  const btnAccumBug = btn("Buggy: =", () => { buggyOverwrite = true; render(); });
+  btnAccumBug.className = "warn-on";
+
+  actionRow.append(
+    el("span", "Controls", "group-label"),
+    btnFwd, btnTopo, btnStep, btnRunAll,
+    el("span", "Accumulation", "group-label"),
+    btnAccumOk, btnAccumBug
+  );
+
+  function computeTrace(graph, steps, useBuggy) {
+    const grads = {};
+    const writeCounts = {};
+    for (const n of graph.nodes) {
+      grads[n.id] = 0;
+      writeCounts[n.id] = 0;
+    }
+    if (steps === 0) return { grads, writeCounts, lastStep: null, targets: new Set() };
+    const rootId = graph.revOrder[0];
+    grads[rootId] = 1.0;
+    let lastStep = null;
+    const targets = new Set();
+
+    for (let s = 0; s < steps; s++) {
+      const nid = graph.revOrder[s];
+      const node = graph.nodes.find(n => n.id === nid);
+      const upstream = grads[nid];
+      const updates = node.bwd ? node.bwd(upstream) : [];
+      const stepMsgs = [];
+      if (s === steps - 1) targets.clear();
+      for (const u of updates) {
+        if (useBuggy) grads[u.to] = u.delta;
+        else grads[u.to] += u.delta;
+        writeCounts[u.to] += 1;
+        if (s === steps - 1) {
+          targets.add(u.to);
+          stepMsgs.push(u.desc.replace(" op ", useBuggy ? " = " : " += "));
+        }
+      }
+      if (s === steps - 1) lastStep = { nid, upstream, stepMsgs };
+    }
+    return { grads, writeCounts, lastStep, targets };
+  }
+
+  function render() {
+    const spec = DAG_PRESETS[presetKey];
+    const graph = spec.build(vals);
+    if (bwdStep > graph.revOrder.length) bwdStep = graph.revOrder.length;
+
+    for (const [k, b] of presetBtns) b.setAttribute("aria-pressed", String(k === presetKey));
+    btnFwd.setAttribute("aria-pressed", String(phase === "forward"));
+    btnTopo.setAttribute("aria-pressed", String(phase === "topo"));
+    btnStep.setAttribute("aria-pressed", String(phase === "backward" && bwdStep > 0 && bwdStep < graph.revOrder.length));
+    btnRunAll.setAttribute("aria-pressed", String(phase === "backward" && bwdStep === graph.revOrder.length));
+    btnAccumOk.setAttribute("aria-pressed", String(!buggyOverwrite));
+    btnAccumBug.setAttribute("aria-pressed", String(buggyOverwrite));
+
+    // Sliders
+    slidersBox.replaceChildren(el("span", "Leaf inputs", "group-label"));
+    for (const lf of spec.leaves) {
+      const wrap = el("label", "", "slider-wrap");
+      const valSpan = el("span", `${lf.label} = ${fmt(vals[lf.id])}`);
+      const inp = el("input");
+      inp.type = "range";
+      inp.min = String(lf.min);
+      inp.max = String(lf.max);
+      inp.step = String(lf.step);
+      inp.value = String(vals[lf.id]);
+      inp.setAttribute("aria-label", `Leaf input ${lf.label}`);
+      inp.addEventListener("input", () => {
+        vals[lf.id] = Number(inp.value);
+        render();
+      });
+      wrap.append(valSpan, inp);
+      slidersBox.append(wrap);
+    }
+
+    const activeSteps = phase === "backward" ? bwdStep : 0;
+    const live = computeTrace(graph, activeSteps, buggyOverwrite);
+    const exact = computeTrace(graph, graph.revOrder.length, false);
+
+    // Topo bar
+    topoBar.replaceChildren(el("span", "Reverse topo queue:", "group-label"));
+    graph.revOrder.forEach((id, idx) => {
+      if (idx > 0) topoBar.append(el("span", "→", "topo-arrow"));
+      const pill = el("span", id, "topo-pill");
+      if (phase === "backward") {
+        if (idx < bwdStep - 1) pill.classList.add("done");
+        else if (idx === bwdStep - 1) pill.classList.add("current");
+      } else if (phase === "topo") {
+        pill.classList.add("done");
+      }
+      topoBar.append(pill);
+    });
+
+    // Node cards
+    dagGrid.replaceChildren();
+    const activeId = live.lastStep ? live.lastStep.nid : null;
+    for (const n of graph.nodes) {
+      const card = el("div", "", "node-card");
+      if (n.isLeaf) card.classList.add("leaf");
+      if (n.id === activeId) card.classList.add("active");
+      else if (live.targets.has(n.id)) card.classList.add("target");
+      const clobbered = buggyOverwrite && activeSteps === graph.revOrder.length && Math.abs(live.grads[n.id] - exact.grads[n.id]) > 1e-6;
+      if (clobbered) card.classList.add("clobbered");
+
+      const top = el("div", "", "nc-top");
+      top.append(el("span", n.id, "nc-name"), el("span", n.isLeaf ? "leaf" : "non-leaf", "nc-tag"));
+      const valsRow = el("div", "", "nc-vals");
+      const gradStr = phase === "backward" && activeSteps > 0 ? fmt(live.grads[n.id]) : "0";
+      valsRow.append(el("span", `data: ${fmt(n.data)}`), el("span", `grad: ${gradStr}`, "nc-grad"));
+      card.append(top, el("div", n.expr, "nc-expr"), valsRow, el("div", `grad_fn: ${n.gradFn}`, "nc-fn"));
+      dagGrid.append(card);
+    }
+
+    // Status box
+    let msg = "";
+    let warn = false;
+    if (phase === "forward") {
+      msg = `Forward pass: ${spec.summary}\nBuilt dynamic DAG with ${graph.nodes.length} nodes; output z = ${fmt(graph.nodes[graph.nodes.length - 1].data)}. Click '2. Topo Sort' or '3. Step Backward →'.`;
+    } else if (phase === "topo") {
+      msg = `Post-order DFS reversed: [${graph.revOrder.join(" → ")}]\nEvery node runs AFTER all consumers that depend on it have accumulated into its .grad.`;
+    } else if (activeSteps === 0) {
+      msg = `Ready to propagate from z.grad = 1.0. Click '3. Step Backward →'.`;
+    } else {
+      const header = `Step ${activeSteps}/${graph.revOrder.length} · Propagating from ${live.lastStep.nid} (upstream grad = ${fmt(live.lastStep.upstream)}):`;
+      const lines = live.lastStep.stepMsgs.map(m => `  • ${m}`).join("\n");
+      let footer = "";
+      if (activeSteps === graph.revOrder.length) {
+        const leafReport = spec.leaves.map(lf => {
+          const got = live.grads[lf.id];
+          const exp = exact.grads[lf.id];
+          const mismatch = Math.abs(got - exp) > 1e-6;
+          if (mismatch) warn = true;
+          return mismatch
+            ? `${lf.id}.grad = ${fmt(got)} (WRONG! exact = ${fmt(exp)} — '=' clobbered an earlier branch)`
+            : `${lf.id}.grad = ${fmt(got)} (exact ✓)`;
+        }).join("  |  ");
+        footer = `\nFinal leaf gradients: ${leafReport}`;
+      }
+      msg = `${header}\n${lines}${footer}`;
+    }
+    statusOut.className = `out${warn ? " warn" : ""}`;
+    statusOut.textContent = msg;
+  }
+
+  panel.append(presetRow, slidersBox, actionRow, topoBar, dagGrid, statusOut);
+  render();
+}
+
+/* ==================== TAB 2: GRAD MODES & GRAPH-LEAK SIMULATOR ==================== */
+const GRAD_MODES = {
+  normal: {
+    label: "Default (Grad On)",
+    reqGrad: "True (inherits)",
+    gradFn: "Recorded (AddBackward…)",
+    gradEnabled: "True",
+    inferMode: "False",
+    verOverhead: "Tracked (_version on)",
+    mutability: "Full autograd + view/in-place guards",
+    tones: ["amber", "amber", "amber", "", "amber", ""],
+    code: "y = model(x)   # builds DAG & saves intermediates for backward()",
+  },
+  detach: {
+    label: "x.detach()",
+    reqGrad: "False (new view)",
+    gradFn: "None (cut from DAG)",
+    gradEnabled: "Unchanged (True)",
+    inferMode: "False",
+    verOverhead: "Still shares storage & _version!",
+    mutability: "In-place mutating detached view can still bump base _version!",
+    tones: ["ok", "ok", "amber", "", "warn", "warn"],
+    code: "y = x.detach() # O(1) view with requires_grad=False; shares storage!",
+  },
+  noGrad: {
+    label: "with torch.no_grad():",
+    reqGrad: "False (for new ops)",
+    gradFn: "None (no DAG built)",
+    gradEnabled: "False",
+    inferMode: "False",
+    verOverhead: "Tracked (can re-enter autograd)",
+    mutability: "Outputs can be passed into future autograd ops safely",
+    tones: ["ok", "ok", "ok", "", "amber", "ok"],
+    code: "with torch.no_grad():\n    w -= lr * w.grad   # safe parameter update & validation",
+  },
+  infer: {
+    label: "with torch.inference_mode():",
+    reqGrad: "False (strictest)",
+    gradFn: "None (fastest dispatch)",
+    gradEnabled: "False",
+    inferMode: "True",
+    verOverhead: "Skipped! (zero version-counter cost)",
+    mutability: "Inference tensors CANNOT be saved by later autograd ops unless .clone()d",
+    tones: ["ok", "ok", "ok", "ok", "ok", "amber"],
+    code: "with torch.inference_mode():\n    logits = model(x)  # fastest serving / eval mode",
+  },
+};
+
+function renderModesTab() {
+  let modeKey = "noGrad";
+  let leakMode = true; // true = buggy history.append(loss), false = history.append(float(loss.item()))
+  let stepsRun = 4;
+
+  const modeRow = el("div", "", "controls");
+  modeRow.append(el("span", "Boundary", "group-label"));
+  const modeBtns = Object.entries(GRAD_MODES).map(([k, spec]) => {
+    const b = btn(spec.label, () => {
+      modeKey = k;
+      render();
+    });
+    modeRow.append(b);
+    return [k, b];
+  });
+
+  const flagsGrid = el("div", "", "flags-grid");
+  const modeCode = el("div", "", "out");
+
+  // Leak simulator
+  const leakBox = el("div", "", "leak-box");
+  const leakHead = el("div", "", "leak-head");
+  const leakTitle = el("span", "Computation-Graph Memory Leak Simulator (12 MB graph / step)", "leak-title");
+  const leakCtrls = el("div", "", "controls");
+  leakCtrls.style.margin = "0";
+
+  const btnBuggy = btn("history.append(loss)", () => { leakMode = true; render(); });
+  btnBuggy.className = "warn-on";
+  const btnFixed = btn("history.append(float(loss.item()))", () => { leakMode = false; render(); });
+  const btnAddStep = btn("+1 Step", () => { stepsRun = Math.min(8, stepsRun + 1); render(); });
+  const btnReset = btn("Reset", () => { stepsRun = 1; render(); });
+  leakCtrls.append(btnBuggy, btnFixed, btnAddStep, btnReset);
+  leakHead.append(leakTitle, leakCtrls);
+
+  const ramTrack = el("div", "", "ram-track");
+  const leakOut = el("div", "", "out");
+  leakBox.append(leakHead, ramTrack, leakOut);
+
+  function render() {
+    const m = GRAD_MODES[modeKey];
+    for (const [k, b] of modeBtns) b.setAttribute("aria-pressed", String(k === modeKey));
+
+    const items = [
+      ["output.requires_grad", m.reqGrad, m.tones[0]],
+      ["output.grad_fn", m.gradFn, m.tones[1]],
+      ["is_grad_enabled()", m.gradEnabled, m.tones[2]],
+      ["is_inference_mode_enabled()", m.inferMode, m.tones[3]],
+      ["_version counter cost", m.verOverhead, m.tones[4]],
+      ["Interop & mutability rule", m.mutability, m.tones[5]],
+    ];
+    flagsGrid.replaceChildren();
+    for (const [k, v, tone] of items) {
+      const c = el("div", "", `flag-card${tone ? " " + tone : ""}`);
+      c.append(el("div", k, "flag-k"), el("div", v, "flag-v"));
+      flagsGrid.append(c);
+    }
+    modeCode.textContent = m.code;
+
+    btnBuggy.setAttribute("aria-pressed", String(leakMode));
+    btnFixed.setAttribute("aria-pressed", String(!leakMode));
+
+    ramTrack.replaceChildren();
+    for (let i = 1; i <= 8; i++) {
+      const slot = el("div", "", "ram-slot");
+      if (i <= stepsRun) {
+        if (leakMode) {
+          slot.classList.add("leaked");
+          slot.append(el("span", `Step ${i}`), el("span", "12 MB DAG"));
+        } else {
+          slot.classList.add("freed");
+          slot.append(el("span", `Step ${i}`), el("span", i === stepsRun ? "live" : "freed ✓"));
+        }
+      } else {
+        slot.append(el("span", `Step ${i}`), el("span", "—"));
+      }
+      ramTrack.append(slot);
+    }
+
+    const retainedGraphs = leakMode ? stepsRun : 0;
+    const peakMB = leakMode ? stepsRun * 12 : 12;
+    leakOut.className = `out${leakMode ? " warn" : ""}`;
+    leakOut.textContent = leakMode
+      ? `LEAKING: Step ${stepsRun}/8 · Retained graphs in list = ${retainedGraphs} · Live graph VRAM = ${peakMB} MB (O(steps) → OOM!)\nEvery loss tensor keeps a strong reference to its entire grad_fn chain and saved activations.`
+      : `O(1) FLAT: Step ${stepsRun}/8 · Retained old graphs = 0 · Peak graph VRAM = ${peakMB} MB (constant!)\nfloat(loss.item()) copies a plain 8-byte Python float and lets PyTorch free each step's DAG immediately.`;
+  }
+
+  panel.append(modeRow, flagsGrid, modeCode, leakBox);
+  render();
+}
+
+/* ==================== ROUTING ==================== */
+const MODES = [
+  [
+    "dag",
+    "Reverse-Mode DAG",
+    "Reverse-mode Diamond DAG stepper",
+    "Adjust leaf sliders, step through reverse topological order, and compare correct += vs. buggy =.",
+    renderDagTab,
+  ],
+  [
+    "modes",
+    "Grad Modes & Leaks",
+    "detach(), no_grad(), inference_mode() & graph leaks",
+    "Inspect live autograd boundary flags and simulate how appending raw loss tensors leaks entire DAGs.",
+    renderModesTab,
+  ],
+];
+
+const ALIASES = {
+  dag: "dag",
+  autograd: "dag",
+  backward: "dag",
+  modes: "modes",
+  leak: "modes",
+  nograd: "modes",
+};
+
+let currentKey = null;
+let currentFocused = null;
+const tabBtns = MODES.map(([key, label]) => [key, btn(label, () => renderMode(key, false))]);
+tabsNav.append(...tabBtns.map(([, b]) => b));
+
+function parseHash(raw) {
+  const cleaned = raw.replace(/^#/, "").trim().toLowerCase();
+  const focused = cleaned.endsWith("-only");
+  const base = focused ? cleaned.slice(0, -5) : cleaned;
+  const key = ALIASES[base] ?? "dag";
+  return { key, focused };
+}
+
+function renderMode(key, focused) {
+  const [mode, label, focusedTitle, focusedSubtitle, setup] =
+    MODES.find(([c]) => c === key) ?? MODES[0];
+  if (mode === currentKey && focused === currentFocused) return;
+  currentKey = mode;
+  currentFocused = focused;
+
+  rootMain.dataset.focused = String(focused);
+  if (focused) {
+    labTitle.textContent = focusedTitle;
+    labBadge.textContent = `Focused lab · ${label}`;
+    labSubtitle.textContent = focusedSubtitle;
+  } else {
+    labTitle.textContent = "PyTorch autograd & grad modes lab";
+    labBadge.textContent = "";
+    labSubtitle.textContent = "Step through reverse-mode topological backprop and compare detach(), no_grad(), and inference_mode().";
+  }
+
+  for (const [c, b] of tabBtns) b.setAttribute("aria-pressed", String(c === mode));
+  panel.replaceChildren();
+  setup({ focused });
+}
+
+function applyHash() {
+  const { key, focused } = parseHash(location.hash);
+  renderMode(key, focused);
+}
+
+window.addEventListener("hashchange", applyHash);
+applyHash();
+</script>
+</body>
+</html>

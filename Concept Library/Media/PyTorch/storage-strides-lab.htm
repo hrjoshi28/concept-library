@@ -1,0 +1,966 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyTorch Storage, Strides &amp; Version Counter Lab</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #175c51;
+    --on: #fffdf7;
+    --error: #a33b35;
+    --warn-bg: #faeae8;
+    --warn-line: #d48983;
+    --warn-ink: #8c2f2a;
+    --amber-bg: #fdf1df;
+    --amber-line: #c8944a;
+    --amber-ink: #7c4610;
+    --code-bg: #eef2ec;
+    --badge-bg: rgba(23, 92, 81, 0.10);
+    font: 14.5px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #a7e1cf;
+    --on: #132b25;
+    --error: #f8aca5;
+    --warn-bg: rgba(248, 172, 165, 0.14);
+    --warn-line: #a85c56;
+    --warn-ink: #f8aca5;
+    --amber-bg: rgba(226, 178, 102, 0.14);
+    --amber-line: #b0803f;
+    --amber-ink: #f2cf91;
+    --code-bg: #15211f;
+    --badge-bg: rgba(167, 225, 207, 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #192725;
+      --tile: #233331;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #2d5148;
+      --accent: #a7e1cf;
+      --on: #132b25;
+      --error: #f8aca5;
+      --warn-bg: rgba(248, 172, 165, 0.14);
+      --warn-line: #a85c56;
+      --warn-ink: #f8aca5;
+      --amber-bg: rgba(226, 178, 102, 0.14);
+      --amber-line: #b0803f;
+      --amber-ink: #f2cf91;
+      --code-bg: #15211f;
+      --badge-bg: rgba(167, 225, 207, 0.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: transparent; }
+  main {
+    padding: clamp(.7rem, 2.4vw, 1.25rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  .lab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .35rem .75rem;
+  }
+  .lab-badge {
+    display: none;
+    align-items: center;
+    padding: .18rem .55rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    font: 600 .74rem/1.3 system-ui, sans-serif;
+    letter-spacing: .02em;
+  }
+  main[data-focused="true"] .lab-badge { display: inline-flex; }
+  main[data-focused="true"] nav#tabs { display: none; }
+  h1 { font: 400 clamp(1.3rem, 3.5vw, 1.72rem)/1.12 Georgia, serif; margin: 0; }
+  .subtitle { margin: .28rem 0 .5rem; color: var(--muted); font-size: .9rem; }
+  nav#tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .45rem;
+    margin: .45rem 0 .7rem;
+    padding-bottom: .55rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .32rem .4rem;
+    margin: .45rem 0 .6rem;
+  }
+  button {
+    min-height: 2rem;
+    font: inherit;
+    font-size: .84rem;
+    color: var(--ink);
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .24rem .56rem;
+    cursor: pointer;
+    transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .group-label {
+    font-size: .74rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-right: .15rem;
+  }
+  .badge-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .4rem;
+    margin-bottom: .6rem;
+  }
+  .meta-badge {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .48rem;
+    padding: .36rem .52rem;
+  }
+  .meta-badge.ok { background: var(--active); border-color: var(--accent); }
+  .meta-badge.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .meta-badge.amber { background: var(--amber-bg); border-color: var(--amber-line); }
+  .meta-k {
+    font-size: .68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+    color: var(--muted);
+  }
+  .meta-v {
+    font: 700 .84rem/1.3 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--ink);
+    margin-top: .08rem;
+    overflow-wrap: anywhere;
+  }
+  .meta-badge.ok .meta-v { color: var(--accent); }
+  .meta-badge.warn .meta-v { color: var(--warn-ink); }
+  .meta-badge.amber .meta-v { color: var(--amber-ink); }
+
+  .storage-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+    gap: .7rem;
+    align-items: start;
+    margin-bottom: .55rem;
+  }
+  .pane {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+    padding: .55rem .65rem;
+  }
+  .pane-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .4rem;
+    margin-bottom: .4rem;
+  }
+  .pane-title { font-weight: 700; font-size: .84rem; color: var(--ink); }
+  .pane-sub { font: 600 .74rem ui-monospace, Menlo, monospace; color: var(--muted); }
+
+  .logical-grid {
+    display: grid;
+    grid-template-columns: 1.45rem repeat(var(--cols), minmax(0, 1fr));
+    gap: .22rem;
+    align-items: center;
+  }
+  .axis-tag {
+    text-align: center;
+    font: 600 .7rem ui-monospace, Menlo, monospace;
+    color: var(--muted);
+  }
+  button.tcell {
+    min-height: 1.9rem;
+    padding: .14rem;
+    font: 600 .8rem ui-monospace, Menlo, monospace;
+    border-radius: .34rem;
+    text-align: center;
+  }
+  button.tcell.selected {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+  }
+  button.tcell.alias {
+    background: var(--amber-bg);
+    border-color: var(--amber-line);
+    color: var(--amber-ink);
+  }
+
+  .mem-strip {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: .22rem;
+  }
+  .mcell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.25rem;
+    border-radius: .34rem;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    font: 600 .78rem/1.15 ui-monospace, Menlo, monospace;
+    color: var(--ink);
+    padding: .12rem;
+  }
+  .mcell .midx {
+    font-size: .62rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .mcell.unused {
+    opacity: .42;
+    border-style: dashed;
+  }
+  .mcell.hit {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on);
+    opacity: 1;
+  }
+  .mcell.hit .midx { color: var(--on); opacity: .88; }
+  .mcell.used {
+    background: var(--active);
+    border-color: var(--accent);
+  }
+  .out {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: .82rem/1.46 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: .5rem .65rem;
+    border-radius: .5rem;
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .out.err {
+    background: var(--warn-bg);
+    border-color: var(--warn-line);
+    color: var(--warn-ink);
+  }
+  .out.ok {
+    background: var(--active);
+    border-color: var(--accent);
+  }
+
+  /* Tab 2: Version Counter Simulator */
+  .step-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    margin: .4rem 0 .6rem;
+  }
+  .ver-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .55rem;
+    margin-bottom: .6rem;
+  }
+  .ver-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .58rem;
+    padding: .55rem .65rem;
+  }
+  .ver-card.ok { background: var(--active); border-color: var(--accent); }
+  .ver-card.err { background: var(--warn-bg); border-color: var(--warn-line); }
+  .ver-card.amber { background: var(--amber-bg); border-color: var(--amber-line); }
+  .ver-title { font-weight: 700; font-size: .82rem; color: var(--ink); }
+  .ver-big {
+    font: 700 1.25rem/1.25 ui-monospace, Menlo, monospace;
+    margin: .22rem 0 .12rem;
+    color: var(--accent);
+  }
+  .ver-card.err .ver-big { color: var(--warn-ink); }
+  .ver-card.amber .ver-big { color: var(--amber-ink); }
+  .ver-sub { font-size: .78rem; color: var(--muted); }
+  .code-lines {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .42rem .55rem;
+    margin-bottom: .55rem;
+    font: .8rem/1.55 ui-monospace, Menlo, Consolas, monospace;
+  }
+  .cline {
+    padding: .12rem .35rem;
+    border-radius: .3rem;
+    white-space: pre-wrap;
+  }
+  .cline.active {
+    background: var(--active);
+    font-weight: 700;
+  }
+  .cline.active.crash {
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+  }
+
+  @media (max-width: 640px) {
+    .badge-grid, .storage-layout, .ver-grid { grid-template-columns: 1fr; }
+    .mem-strip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  }
+</style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
+<main id="lab-root">
+  <div class="lab-header">
+    <h1 id="lab-title">PyTorch storage &amp; version lab</h1>
+    <span class="lab-badge" id="lab-badge"></span>
+  </div>
+  <p class="subtitle" id="lab-subtitle">Inspect how Tensor headers map into UntypedStorage and how in-place ops bump _version counters.</p>
+  <nav aria-label="Choose lab section" id="tabs"></nav>
+  <section id="panel"></section>
+</main>
+<script>
+"use strict";
+
+const rootMain = document.querySelector("#lab-root");
+const labTitle = document.querySelector("#lab-title");
+const labBadge = document.querySelector("#lab-badge");
+const labSubtitle = document.querySelector("#lab-subtitle");
+const tabsNav = document.querySelector("#tabs");
+const panel = document.querySelector("#panel");
+
+function el(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  if (text !== "") node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function btn(text, onClick) {
+  const node = el("button", text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+/* ==================== TAB 1: STORAGE & STRIDES ==================== */
+const BASE_BUF = Array.from({ length: 24 }, (_, i) => i);
+const REPACKED_T_BUF = [];
+for (let c = 0; c < 6; c++) {
+  for (let r = 0; r < 4; r++) REPACKED_T_BUF.push(r * 6 + c);
+}
+
+const STORAGE_PRESETS = {
+  base: {
+    label: "x (4, 6)",
+    expr: "x = torch.arange(24, dtype=torch.float32).reshape(4, 6)",
+    shape: [4, 6],
+    strides: [6, 1],
+    offset: 0,
+    contiguous: true,
+    shares: "Base · 0x7f10_0000",
+    sharesTone: "ok",
+    viewStatus: ".view(-1) Allowed",
+    viewOk: true,
+    buf: BASE_BUF,
+    bufName: "UntypedStorage #1 (0x7f10_0000)",
+    note: "Row-major contiguous layout: inner stride is 1 element, outer stride is 6 elements.",
+  },
+  transpose: {
+    label: "x.T",
+    expr: "y = x.T",
+    shape: [6, 4],
+    strides: [1, 6],
+    offset: 0,
+    contiguous: false,
+    shares: "True · 0x7f10_0000",
+    sharesTone: "amber",
+    viewStatus: ".view(-1) RuntimeError",
+    viewOk: false,
+    buf: BASE_BUF,
+    bufName: "UntypedStorage #1 (0x7f10_0000)",
+    note: "Zero-copy transpose swaps shape and element strides (1, 6). Same 24 elements, non-contiguous order.",
+  },
+  slice: {
+    label: "x[1:, 2:]",
+    expr: "y = x[1:, 2:]",
+    shape: [3, 4],
+    strides: [6, 1],
+    offset: 8,
+    contiguous: false,
+    shares: "True · 0x7f10_0000",
+    sharesTone: "amber",
+    viewStatus: ".view(-1) RuntimeError",
+    viewOk: false,
+    buf: BASE_BUF,
+    bufName: "UntypedStorage #1 (0x7f10_0000)",
+    note: "storage_offset = 1*6 + 2 = 8 elements (NOT 32 bytes!). Dashed cells are skipped gaps between rows.",
+  },
+  contig: {
+    label: "x.T.contiguous()",
+    expr: "y = x.T.contiguous()",
+    shape: [6, 4],
+    strides: [4, 1],
+    offset: 0,
+    contiguous: true,
+    shares: "False · 0x7f10_2400",
+    sharesTone: "ok",
+    viewStatus: ".view(-1) Allowed",
+    viewOk: true,
+    buf: REPACKED_T_BUF,
+    bufName: "UntypedStorage #2 (0x7f10_2400 · repacked)",
+    note: "Allocates a fresh storage buffer and copies elements in transposed row-major order so stride becomes (4, 1).",
+  },
+  expand: {
+    label: "x[:,:1].expand(4,6)",
+    expr: "y = x[:, :1].expand(4, 6)",
+    shape: [4, 6],
+    strides: [6, 0],
+    offset: 0,
+    contiguous: false,
+    shares: "True · 0x7f10_0000",
+    sharesTone: "amber",
+    viewStatus: ".view(-1) RuntimeError",
+    viewOk: false,
+    buf: BASE_BUF,
+    bufName: "UntypedStorage #1 (0x7f10_0000)",
+    note: "Zero-stride column (s1 = 0): all 6 columns in a row alias the SAME storage slot! Never write in-place to an expanded view.",
+  },
+  clone: {
+    label: "x.clone()",
+    expr: "y = x.clone()",
+    shape: [4, 6],
+    strides: [6, 1],
+    offset: 0,
+    contiguous: true,
+    shares: "False · 0x7f10_4800",
+    sharesTone: "ok",
+    viewStatus: ".view(-1) Allowed",
+    viewOk: true,
+    buf: BASE_BUF,
+    bufName: "UntypedStorage #3 (0x7f10_4800 · new copy)",
+    note: "Always allocates independent storage even when x is already contiguous. Safe to mutate without aliasing x.",
+  },
+  diag: {
+    label: "as_strided diag",
+    expr: "y = x.as_strided(size=(4,), stride=(7,))",
+    shape: [1, 4],
+    displayShape: "(4,)",
+    displayStride: "(7,)",
+    strides: [0, 7],
+    offset: 0,
+    contiguous: false,
+    shares: "True · 0x7f10_0000",
+    sharesTone: "amber",
+    viewStatus: ".view(2,2) RuntimeError",
+    viewOk: false,
+    buf: BASE_BUF,
+    bufName: "UntypedStorage #1 (0x7f10_0000)",
+    note: "Stepping by stride = 6 + 1 = 7 elements walks the main diagonal [0, 7, 14, 21] in O(1) with zero copies.",
+  },
+};
+
+function renderStorageTab() {
+  let presetKey = "slice";
+  let sel = [0, 0];
+
+  const controls = el("div", "", "controls");
+  controls.append(el("span", "Preset", "group-label"));
+  const presetBtns = Object.entries(STORAGE_PRESETS).map(([key, spec]) => {
+    const b = btn(spec.label, () => {
+      presetKey = key;
+      sel = [0, 0];
+      render();
+    });
+    controls.append(b);
+    return [key, b];
+  });
+
+  const badgeGrid = el("div", "", "badge-grid");
+  const layout = el("div", "", "storage-layout");
+  const leftPane = el("div", "", "pane");
+  const rightPane = el("div", "", "pane");
+  layout.append(leftPane, rightPane);
+  const formulaOut = el("div", "", "out");
+  formulaOut.setAttribute("role", "status");
+
+  function flatIndex(spec, i, j) {
+    return spec.offset + i * spec.strides[0] + j * spec.strides[1];
+  }
+
+  function render() {
+    const spec = STORAGE_PRESETS[presetKey];
+    for (const [k, b] of presetBtns) {
+      b.setAttribute("aria-pressed", String(k === presetKey));
+    }
+
+    const shapeStr = spec.displayShape || `(${spec.shape.join(", ")})`;
+    const strideStr = spec.displayStride || `(${spec.strides.join(", ")})`;
+    const badges = [
+      ["shape", shapeStr, ""],
+      ["stride() (elements)", strideStr, spec.strides.includes(0) ? "amber" : ""],
+      ["storage_offset()", `${spec.offset} elems (${spec.offset * 4} B)`, spec.offset > 0 ? "amber" : ""],
+      ["is_contiguous()", String(spec.contiguous), spec.contiguous ? "ok" : "warn"],
+      ["shares_storage / ptr", spec.shares, spec.sharesTone],
+      ["view compatibility", spec.viewStatus, spec.viewOk ? "ok" : "warn"],
+    ];
+    badgeGrid.replaceChildren();
+    for (const [k, v, tone] of badges) {
+      const card = el("div", "", `meta-badge${tone ? " " + tone : ""}`);
+      card.append(el("div", k, "meta-k"), el("div", v, "meta-v"));
+      badgeGrid.append(card);
+    }
+
+    // Collect which flat slots are reachable by this view
+    const [rows, cols] = spec.shape;
+    const usedSlots = new Set();
+    for (let i = 0; i < rows; i++) {
+      for (let j = 0; j < cols; j++) usedSlots.add(flatIndex(spec, i, j));
+    }
+    const targetFlat = flatIndex(spec, sel[0], sel[1]);
+
+    // Left pane: logical view
+    leftPane.replaceChildren();
+    const lhead = el("div", "", "pane-head");
+    lhead.append(
+      el("span", "Logical Tensor View (hover or click)", "pane-title"),
+      el("span", shapeStr, "pane-sub")
+    );
+    const grid = el("div", "", "logical-grid");
+    grid.style.setProperty("--cols", cols);
+    grid.append(el("div", "", "axis-tag"));
+    for (let j = 0; j < cols; j++) grid.append(el("div", spec.displayShape ? `[${j}]` : `c${j}`, "axis-tag"));
+
+    const aliasCoords = [];
+    for (let i = 0; i < rows; i++) {
+      grid.append(el("div", spec.displayShape ? "0" : `r${i}`, "axis-tag"));
+      for (let j = 0; j < cols; j++) {
+        const fIdx = flatIndex(spec, i, j);
+        const val = spec.buf[fIdx];
+        const cell = btn(String(val), () => {
+          sel = [i, j];
+          render();
+        });
+        cell.className = "tcell";
+        cell.addEventListener("mouseenter", () => {
+          if (sel[0] !== i || sel[1] !== j) {
+            sel = [i, j];
+            render();
+          }
+        });
+        const isSelected = i === sel[0] && j === sel[1];
+        const isAlias = !isSelected && fIdx === targetFlat;
+        if (isSelected) cell.classList.add("selected");
+        else if (isAlias) {
+          cell.classList.add("alias");
+          aliasCoords.push(`(${i},${j})`);
+        }
+        cell.setAttribute("aria-label", `Coordinate ${i}, ${j}: value ${val}, flat index ${fIdx}`);
+        grid.append(cell);
+      }
+    }
+    leftPane.append(lhead, grid);
+
+    // Right pane: 24-cell flat UntypedStorage
+    rightPane.replaceChildren();
+    const rhead = el("div", "", "pane-head");
+    rhead.append(
+      el("span", "Flat 1D UntypedStorage (24 float32)", "pane-title"),
+      el("span", spec.bufName.includes("#1") ? "0x7f10_0000" : spec.bufName.includes("#2") ? "0x7f10_2400" : "0x7f10_4800", "pane-sub")
+    );
+    const strip = el("div", "", "mem-strip");
+    for (let idx = 0; idx < 24; idx++) {
+      const m = el("div", "", "mcell");
+      if (idx === targetFlat) m.classList.add("hit");
+      else if (usedSlots.has(idx)) m.classList.add("used");
+      else m.classList.add("unused");
+      m.append(el("span", String(spec.buf[idx])), el("span", `[${idx}]`, "midx"));
+      strip.append(m);
+    }
+    rightPane.append(rhead, strip);
+
+    const coordStr = spec.displayShape
+      ? `y[${sel[1]}] → flat = ${spec.offset} + ${sel[1]}×${spec.strides[1]} = ${targetFlat}`
+      : `y[${sel[0]}, ${sel[1]}] → flat = ${spec.offset} + ${sel[0]}×${spec.strides[0]} + ${sel[1]}×${spec.strides[1]} = ${targetFlat}`;
+    const aliasLine = aliasCoords.length
+      ? `\nAliased logical cells sharing slot [${targetFlat}]: ${aliasCoords.join(", ")} (zero-stride broadcast!)`
+      : "";
+    formulaOut.textContent = `${spec.expr}\n${coordStr} (value = ${spec.buf[targetFlat]}, byte offset = ${targetFlat * 4} B)${aliasLine}\n${spec.note}`;
+  }
+
+  panel.append(controls, badgeGrid, layout, formulaOut);
+  render();
+}
+
+/* ==================== TAB 2: VERSION COUNTER SIMULATOR ==================== */
+const VERSION_SCENARIOS = {
+  safe: {
+    label: "Safe out-of-place (diff = pred - y)",
+    lines: [
+      "1. pred = (x * w).sigmoid()   # SigmoidBackward0 saves pred @ v0",
+      "2. diff = pred - y            # Allocates new tensor; pred stays @ v0",
+      "3. (diff ** 2).sum().backward()  # Checks saved v0 == live v0",
+    ],
+    steps: [
+      {
+        title: "Ready",
+        liveVer: "—",
+        savedVer: "—",
+        storage: "UntypedStorage #1",
+        status: "Click Forward to build the autograd node and record the saved tensor version.",
+        tone: "",
+        codeLine: -1,
+      },
+      {
+        title: "Forward recorded",
+        liveVer: "v0",
+        savedVer: "expects v0",
+        storage: "pred @ 0x7f10_0000 (v0)",
+        status: "SigmoidBackward0 saves a reference to pred and snapshots pred._version == 0.",
+        tone: "ok",
+        codeLine: 0,
+      },
+      {
+        title: "Out-of-place subtraction",
+        liveVer: "v0 (unchanged)",
+        savedVer: "expects v0",
+        storage: "diff @ 0x7f10_1200 (new!)",
+        status: "diff = pred - y writes into fresh storage. pred._version remains 0 — no mutation!",
+        tone: "ok",
+        codeLine: 1,
+      },
+      {
+        title: "Backward succeeded",
+        liveVer: "v0",
+        savedVer: "v0 == v0 ✓",
+        storage: "Gradients valid",
+        status: "SUCCESS: SigmoidBackward0 verified pred._version (0) == saved version (0) and computed exact dw.",
+        tone: "ok",
+        codeLine: 2,
+      },
+    ],
+  },
+  inplace: {
+    label: "Sabotaged in-place (pred -= y)",
+    lines: [
+      "1. pred = (x * w).sigmoid()   # SigmoidBackward0 saves pred @ v0",
+      "2. pred -= y                  # IN-PLACE! Bumps pred._version: v0 -> v1",
+      "3. (pred ** 2).sum().backward()  # Checks saved v0 vs live v1 -> CRASH!",
+    ],
+    steps: [
+      {
+        title: "Ready",
+        liveVer: "—",
+        savedVer: "—",
+        storage: "UntypedStorage #1",
+        status: "Click Forward, then Mutate, then Backward to trigger PyTorch's _version safety check.",
+        tone: "",
+        codeLine: -1,
+      },
+      {
+        title: "Forward recorded",
+        liveVer: "v0",
+        savedVer: "expects v0",
+        storage: "pred @ 0x7f10_0000 (v0)",
+        status: "SigmoidBackward0 saves pred (needed for derivative σ(z)(1-σ(z))) and snapshots _version == 0.",
+        tone: "ok",
+        codeLine: 0,
+      },
+      {
+        title: "In-place mutation!",
+        liveVer: "v1 (bumped!)",
+        savedVer: "expects v0",
+        storage: "pred overwritten @ 0x7f10_0000",
+        status: "pred -= y overwrites pred's storage in-place and increments pred._version from 0 to 1. The saved values are now corrupted!",
+        tone: "amber",
+        codeLine: 1,
+      },
+      {
+        title: "RuntimeError in backward()",
+        liveVer: "v1",
+        savedVer: "expected v0 ✗",
+        storage: "Mismatch detected!",
+        status: "RuntimeError: one of the variables needed for gradient computation has been modified by an inplace operation: [torch.FloatTensor] is at version 1; expected version 0 instead.",
+        tone: "err",
+        codeLine: 2,
+      },
+    ],
+  },
+  viewAlias: {
+    label: "View-aliased in-place (v = a[0]; v += 1)",
+    lines: [
+      "1. a = (x * w).sigmoid()      # SigmoidBackward0 saves a @ v0",
+      "2. v = a[0]; v += 1.0         # View aliases a's storage -> bumps a._version to v1!",
+      "3. a.sum().backward()         # Even though a wasn't named in line 2 -> CRASH!",
+    ],
+    steps: [
+      {
+        title: "Ready",
+        liveVer: "—",
+        savedVer: "—",
+        storage: "UntypedStorage #1",
+        status: "Views share both UntypedStorage AND the version counter with their base tensor.",
+        tone: "",
+        codeLine: -1,
+      },
+      {
+        title: "Forward recorded",
+        liveVer: "v0",
+        savedVer: "expects v0",
+        storage: "a @ 0x7f10_0000 (v0)",
+        status: "SigmoidBackward0 saves tensor a and records shared storage version 0.",
+        tone: "ok",
+        codeLine: 0,
+      },
+      {
+        title: "View mutation bumps base!",
+        liveVer: "a: v1 · v: v1",
+        savedVer: "expects v0",
+        storage: "Shared counter bumped (v0 → v1)",
+        status: "v = a[0] is a zero-copy view. Mutating v += 1.0 modifies a's UntypedStorage and bumps the shared version counter to 1!",
+        tone: "amber",
+        codeLine: 1,
+      },
+      {
+        title: "RuntimeError in backward()",
+        liveVer: "v1",
+        savedVer: "expected v0 ✗",
+        storage: "Alias corruption caught!",
+        status: "RuntimeError: one of the variables needed for gradient computation has been modified by an inplace operation (via aliased view v): version 1; expected version 0 instead.",
+        tone: "err",
+        codeLine: 2,
+      },
+    ],
+  },
+};
+
+function renderVersionTab() {
+  let scenKey = "inplace";
+  let stepIdx = 3;
+
+  const scenRow = el("div", "", "controls");
+  scenRow.append(el("span", "Scenario", "group-label"));
+  const scenBtns = Object.entries(VERSION_SCENARIOS).map(([k, spec]) => {
+    const b = btn(spec.label, () => {
+      scenKey = k;
+      stepIdx = 1;
+      render();
+    });
+    scenRow.append(b);
+    return [k, b];
+  });
+
+  const stepBar = el("div", "", "step-bar");
+  const stepNames = ["Reset", "1. Forward", "2. Mutate / Op", "3. Backward"];
+  const stepBtns = stepNames.map((label, idx) => {
+    const b = btn(label, () => {
+      stepIdx = idx;
+      render();
+    });
+    stepBar.append(b);
+    return b;
+  });
+
+  const codeBox = el("div", "", "code-lines");
+  const verGrid = el("div", "", "ver-grid");
+  const out = el("div", "", "out");
+  out.setAttribute("role", "status");
+
+  function render() {
+    const scen = VERSION_SCENARIOS[scenKey];
+    const st = scen.steps[stepIdx];
+
+    for (const [k, b] of scenBtns) b.setAttribute("aria-pressed", String(k === scenKey));
+    stepBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(i === stepIdx)));
+
+    codeBox.replaceChildren();
+    scen.lines.forEach((line, idx) => {
+      const row = el("div", line, "cline");
+      if (idx === st.codeLine) {
+        row.classList.add("active");
+        if (st.tone === "err") row.classList.add("crash");
+      }
+      codeBox.append(row);
+    });
+
+    verGrid.replaceChildren();
+    const cards = [
+      ["Live Tensor._version", st.liveVer, st.title, st.tone],
+      ["grad_fn.saved_tensors", st.savedVer, "Snapshot at forward", st.tone === "err" ? "err" : stepIdx >= 1 ? "ok" : ""],
+      ["Storage & Version State", st.storage, "Checked on .backward()", st.tone],
+    ];
+    for (const [title, big, sub, tone] of cards) {
+      const c = el("div", "", `ver-card${tone ? " " + tone : ""}`);
+      c.append(el("div", title, "ver-title"), el("div", big, "ver-big"), el("div", sub, "ver-sub"));
+      verGrid.append(c);
+    }
+
+    out.className = `out${st.tone === "err" ? " err" : st.tone === "ok" && stepIdx === 3 ? " ok" : ""}`;
+    out.textContent = st.status;
+  }
+
+  panel.append(scenRow, stepBar, codeBox, verGrid, out);
+  render();
+}
+
+/* ==================== ROUTING ==================== */
+const MODES = [
+  [
+    "storage",
+    "Storage & Strides",
+    "Tensor storage & strides inspector",
+    "Hover or click any logical coordinate to trace flat = offset + i·s₀ + j·s₁ inside UntypedStorage.",
+    renderStorageTab,
+  ],
+  [
+    "version",
+    "Version Counter",
+    "In-place mutation & _version simulator",
+    "Step through Forward, Mutate, and Backward to see how PyTorch guards saved tensors against silent corruption.",
+    renderVersionTab,
+  ],
+];
+
+const ALIASES = {
+  storage: "storage",
+  strides: "storage",
+  views: "storage",
+  version: "version",
+  inplace: "version",
+};
+
+let currentKey = null;
+let currentFocused = null;
+const tabBtns = MODES.map(([key, label]) => [key, btn(label, () => renderMode(key, false))]);
+tabsNav.append(...tabBtns.map(([, b]) => b));
+
+function parseHash(raw) {
+  const cleaned = raw.replace(/^#/, "").trim().toLowerCase();
+  const focused = cleaned.endsWith("-only");
+  const base = focused ? cleaned.slice(0, -5) : cleaned;
+  const key = ALIASES[base] ?? "storage";
+  return { key, focused };
+}
+
+function renderMode(key, focused) {
+  const [mode, label, focusedTitle, focusedSubtitle, setup] =
+    MODES.find(([c]) => c === key) ?? MODES[0];
+  if (mode === currentKey && focused === currentFocused) return;
+  currentKey = mode;
+  currentFocused = focused;
+
+  rootMain.dataset.focused = String(focused);
+  if (focused) {
+    labTitle.textContent = focusedTitle;
+    labBadge.textContent = `Focused lab · ${label}`;
+    labSubtitle.textContent = focusedSubtitle;
+  } else {
+    labTitle.textContent = "PyTorch storage & version lab";
+    labBadge.textContent = "";
+    labSubtitle.textContent = "Inspect how Tensor headers map into UntypedStorage and how in-place ops bump _version counters.";
+  }
+
+  for (const [c, b] of tabBtns) b.setAttribute("aria-pressed", String(c === mode));
+  panel.replaceChildren();
+  setup({ focused });
+}
+
+function applyHash() {
+  const { key, focused } = parseHash(location.hash);
+  renderMode(key, focused);
+}
+
+window.addEventListener("hashchange", applyHash);
+applyHash();
+</script>
+</body>
+</html>
