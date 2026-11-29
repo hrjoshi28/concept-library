@@ -9,7 +9,10 @@
   [src$="execution-visibility-stack.svg"],
   [src$="tensor-storage-header.svg"],
   [src$="autograd-dag-flow.svg"],
-  [src$="training-memory-and-amp.svg"]
+  [src$="training-memory-and-amp.svg"],
+  [src$="pytorch-dispatcher-map.svg"],
+  [src$="jvp-vs-vjp-duality.svg"],
+  [src$="distributed-collectives-fsdp.svg"]
 ) {
   display: block;
   max-width: 100%;
@@ -28,7 +31,8 @@
 .markdown-rendered p:has(> a.internal-link[href*="execution-stack-explorer.htm"]),
 .markdown-rendered p:has(> a.internal-link[href*="storage-strides-lab.htm"]),
 .markdown-rendered p:has(> a.internal-link[href*="autograd-dag-lab.htm"]),
-.markdown-rendered p:has(> a.internal-link[href*="training-memory-lab.htm"]) {
+.markdown-rendered p:has(> a.internal-link[href*="training-memory-lab.htm"]),
+.markdown-rendered p:has(> a.internal-link[href*="distributed-scaling-lab.htm"]) {
   display: none;
 }
 

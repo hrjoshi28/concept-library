@@ -248,36 +248,56 @@ Look at the symmetry with NumPy Chapter 08: `torch.arange(max_len)[None, :] < le
 > [!tip] Always pass `batch_first=True` to `pad_sequence`!
 > `pad_sequence`'s legacy default is `batch_first=False`, which returns `(T_max, B)` instead of `(B, T_max)`. Forgetting `batch_first=True` silently transposes batch and sequence axes and causes baffling shape mismatches downstream.
 
-## Parallel prefetching: `num_workers`, `persistent_workers`, `prefetch_factor`, and `pin_memory`
+## Parallel prefetching: why CPython's GIL forces OS multiprocessing
 
-With `num_workers=0` (the default), `DataLoader` loads and collates every batch synchronously on the main Python process. When disk I/O, image decoding, or tokenization takes real time, your model waits for data on every step.
+With `num_workers=0` (the default), `DataLoader` loads, decodes, and collates every batch synchronously on the main Python thread — so your model sits completely idle waiting on disk I/O and CPU preprocessing:
 
-Setting `num_workers > 0` spawns background worker processes that fetch and collate upcoming batches in parallel into an in-memory queue:
-
-| Argument | Default | What it controls | Caveats |
-| --- | --- | --- | --- |
-| `num_workers` | `0` | Number of parallel data-loading processes | On macOS/Windows (`spawn`), training scripts MUST guard top-level code with `if __name__ == "__main__":`! |
-| `persistent_workers` | `False` | Keeps worker processes alive between epochs (avoids respawn overhead every epoch) | Only allowed when `num_workers > 0` |
-| `prefetch_factor` | `2` | Number of batches queued *per worker* ahead of time (total queued = `num_workers * prefetch_factor`) | Only allowed when `num_workers > 0`; higher values use more host RAM |
-| `pin_memory` | `False` | Allocates output batch tensors in **page-locked (pinned)** host RAM | Enables faster host-to-accelerator transfers (we unpack why in Chapter 09!) |
-
-A standard production `DataLoader` recipe inside a Python script looks like this:
-
-```python
-# Production multi-worker DataLoader configuration (use inside `if __name__ == "__main__":` on macOS/Windows)
-loader_kwargs = {
-    "batch_size": 64,
-    "shuffle": True,
-    "drop_last": True,
-    "num_workers": 4,
-    "persistent_workers": True,
-    "prefetch_factor": 2,
-    "pin_memory": True,
-}
-print("production config ready:", loader_kwargs["num_workers"], "workers")
+```text
+num_workers=0 (sync) : [CPU load B1][Model step 1][CPU load B2][Model step 2]  <- model stalls on I/O!
+num_workers>0 (async): Workers: [load B1][load B2][load B3] ──▶ Queue
+                       Model  :          [step 1][step 2][step 3]              <- compute & I/O overlap!
 ```
 
-*(Why does `pin_memory=True` speed up transfers to an accelerator? Normally, the OS can swap ordinary host RAM pages to disk, so the accelerator driver must first copy your batch into a temporary pinned staging buffer before DMA transfer. Setting `pin_memory=True` allocates the batch directly in page-locked RAM — a concept we will connect directly to device memory and transfers in Chapter 09.)*
+To overlap loading with training, PyTorch needs background workers running in parallel. **Why couldn't `DataLoader` just use lightweight Python threads?** Because **CPython's GIL (Global Interpreter Lock)** allows only one thread to execute Python bytecode at a time — so pure-Python transforms, tokenization, and dataset indexing inside threads would still serialize!
+
+PyTorch therefore spawns **separate OS worker processes** (`num_workers > 0`), and that **single architectural decision** causally produces all four `DataLoader` behaviors that otherwise feel like disconnected quirks:
+
+1. **`if __name__ == "__main__":` guard on macOS/Windows:** Those platforms create processes via `spawn`, which re-imports your script inside every worker; without the guard, child workers recursively spawn more workers.
+2. **`persistent_workers=True`:** Spawning fresh OS processes at every epoch boundary wastes seconds; keeping the worker pool alive across epochs removes that respawn stall.
+3. **`worker_init_fn` seeding (next section):** Separate worker processes can inherit identical Python/NumPy RNG states unless each worker seeds from its unique `torch.initial_seed()`.
+4. **`get_worker_info()` sharding in `IterableDataset` (above):** Because each OS process executes `__iter__` independently, unsharded streams duplicate every example `num_workers×`.
+
+> [!note]- Reference: `DataLoader` parallel-prefetch arguments
+> | Argument | Default | What it controls | Caveats |
+> | --- | --- | --- | --- |
+> | `num_workers` | `0` | Number of parallel OS worker processes | On macOS/Windows (`spawn`), scripts MUST guard top-level code with `if __name__ == "__main__":` |
+> | `persistent_workers` | `False` | Keeps worker processes alive between epochs (avoids respawn overhead) | Raises `ValueError` if `num_workers == 0` |
+> | `prefetch_factor` | `2` | Batches queued *per worker* ahead of time (total queued = `num_workers * prefetch_factor`) | Raises `ValueError` if explicitly set while `num_workers == 0` |
+> | `pin_memory` | `False` | Allocates output batch tensors in **page-locked (pinned)** host RAM | Enables direct async DMA transfers to CUDA VRAM ([Chapter 09](09%20-%20Devices,%20Accelerators,%20and%20Asynchronous%20Execution.md)) |
+
+Here is a clean, device-aware factory that wires these flags safely (automatically guarding `persistent_workers` and `prefetch_factor` so `num_workers=0` never triggers a `ValueError`):
+
+```python
+import torch
+from torch.utils.data import DataLoader, TensorDataset
+
+
+def make_loader(dataset, batch_size: int = 32, num_workers: int = 0, pin_memory: bool = False) -> DataLoader:
+    kwargs: dict = dict(batch_size=batch_size, shuffle=True, drop_last=True, num_workers=num_workers, pin_memory=pin_memory)
+    if num_workers > 0:
+        kwargs["persistent_workers"] = True
+        kwargs["prefetch_factor"] = 2
+    return DataLoader(dataset, **kwargs)
+
+
+ds = TensorDataset(torch.randn(16, 4), torch.randint(0, 2, (16,)))
+loader = make_loader(ds, batch_size=4, num_workers=0)
+xb, yb = next(iter(loader))
+print("batch shapes:", tuple(xb.shape), tuple(yb.shape), "| persistent_workers:", loader.persistent_workers)
+# batch shapes: (4, 4) (4,) | persistent_workers: False
+```
+
+*(Why does `pin_memory=True` speed up transfers to an accelerator? Normally, the OS can swap ordinary host RAM pages to disk, so the accelerator driver must first copy your batch into a temporary pinned staging buffer before DMA transfer. Setting `pin_memory=True` allocates the batch directly in page-locked RAM — a concept we will connect directly to device memory and transfers in [Chapter 09](09%20-%20Devices,%20Accelerators,%20and%20Asynchronous%20Execution.md).)*
 
 ## Reproducible shuffling and worker seeding
 

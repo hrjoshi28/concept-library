@@ -40,7 +40,7 @@ Every byte of VRAM during training belongs to one of four buckets:
 
 Notice a fundamental split:
 - **Static model state (Buckets 1 + 2 + 3)** depends only on parameter count $P$ — it does **not** change when you shrink the batch size.
-- **Dynamic activations (Bucket 4)** scales linearly with **micro-batch size $B$**, **sequence length $T$**, **hidden width $D$**, and **number of layers $L$**.
+- **Dynamic activations (Bucket 4)** scales with **micro-batch size $B$**, **sequence length $T$**, **hidden width $D$**, and **number of layers $L$** — on the order of $O(L \cdot B T D)$ bytes for projections/MLPs **plus** naive attention's quadratic $O(L \cdot B H T^2)$ score matrices, which alone can reach `10–40+ GB` at long context and dwarf the weights.
 
 ### Exact byte formulas for static training state
 
@@ -57,7 +57,7 @@ Pause on that last row — it surprises almost everyone the first time they see 
 
 **Why does mixed-precision `AdamW` still use `16P`–`18P` static bytes?** Because optimizer updates are tiny (`lr * grad` can be $10^{-7}$), and adding $10^{-7}$ to a `1.0` weight in 16-bit precision **rounds straight back to `1.0` (zero update!)**. So mixed precision keeps **FP32 master weights** (`4P`) and **FP32 Adam moments** (`4P + 4P`) inside the optimizer, while running forward/backward matrix math in 16-bit!
 
-That means mixed precision shrinks **Bucket 4 (Activations)** by ~2× and boosts **Tensor Core throughput** by 2×–4×, while **Buckets 1–3** stay dominated by AdamW's FP32 optimizer state.
+That means mixed precision shrinks **Bucket 4 (Activations)** by ~2× and boosts **Tensor Core throughput** by 2×–4×, while **Buckets 1–3** stay dominated by AdamW's FP32 optimizer state. Equally important, halving tensor element width cuts **GPU HBM memory-bus traffic in half** — the exact bandwidth bottleneck that drives KV-cache compression in [Chapter 11](11%20-%20Attention%20Internals%20-%20RoPE,%20GQA,%20and%20Compact%20KV-Caching.md) and tiled FlashAttention in [Chapter 12](12%20-%20Online%20Softmax%20and%20Tiled%20FlashAttention.md) (and when all four buckets still outgrow a single GPU, [Chapter 16](16%20-%20Distributed%20Collectives%20and%20Scaling%20Beyond%20One%20GPU.md) shows how to shard them across multiple GPUs).
 
 ![Training memory buckets and mixed-precision data types (FP32, BF16, FP16) with autocast and GradScaler.](../Media/PyTorch/training-memory-and-amp.svg)
 

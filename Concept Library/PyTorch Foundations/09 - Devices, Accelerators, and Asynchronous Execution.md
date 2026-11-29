@@ -104,6 +104,8 @@ This is one of the most common silent bugs in PyTorch: **`.to(device)` does NOT 
 | `torch.Tensor` | **Out-of-place:** allocates a new tensor on `device` (or returns `self` if already on `device` and same `dtype`) | **YES!** Writing `x.to(device)` alone leaves `x` on the old device. |
 | `nn.Module` | **In-place:** recursively moves every registered `Parameter` and buffer to `device`, and returns `self` for chaining | **No** (though `model = model.to(device)` is idiomatic and harmless). |
 
+Why does this asymmetry exist? A `Tensor`'s `UntypedStorage` pointer belongs to one fixed physical memory allocator — you cannot mutate a CPU RAM pointer into GPU VRAM, so `Tensor.to(device)` must allocate and return a new tensor on the target device. An `nn.Module`, by contrast, is a Python container registry ([Chapter 05](05%20-%20nn.Module,%20Parameters,%20Buffers,%20and%20Model%20Lifecycle.md)) that walks its module tree in place, moving each tensor and rebinding its `_parameters` and `_buffers` references to the new device storage.
+
 Verify both behaviors directly:
 
 ```python

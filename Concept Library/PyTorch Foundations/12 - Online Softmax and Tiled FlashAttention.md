@@ -235,10 +235,9 @@ Bring back **`TorchDispatchMode`** from [Chapter 06](06%20-%20Custom%20Autograd%
 2. **Maximum `exp` / reduction axis width:** `max_exp_last_dim <= block_size` AND `max_reduce_dim_len <= block_size`.
    - **Why check this second invariant?** Because someone could cheat by chunking over **queries** `Q_i` (`B_r × T`) and running ordinary one-shot softmax over all `T` keys! That shrinks the score matrix to `B_r × T` without ever implementing Online Softmax — and its `exp` and `sum`/`amax` reduction axes still have length `T > block_size`! Auditing the reduction axis guarantees true KV-tiled online rescaling.
 
-Let's run this live `TorchDispatchMode` audit side-by-side on naive attention vs our `flash_attention_tiled` for `(B=1, H=2, T=256, D=32)` with `block_size=32`:
+Let's build `AttentionMemoryAuditor` cleanly and verify how it tracks peak tensor size, `aten::exp` width, and reduction width live:
 
 ```python
-import math
 import torch
 from torch.utils._python_dispatch import TorchDispatchMode
 
@@ -277,59 +276,116 @@ class AttentionMemoryAuditor(TorchDispatchMode):
                 self._scan(item, is_exp=is_exp)
 
 
-def naive_causal_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
-    T, D = q.shape[2], q.shape[3]
-    scores = (q @ k.transpose(-1, -2)) / math.sqrt(D)
-    idx = torch.arange(T, device=q.device)
-    scores = scores.masked_fill((idx[None, :] > idx[:, None])[None, None, :, :], float("-inf"))
-    return torch.softmax(scores, dim=-1) @ v
-
-
-def flash_attention_tiled(q, k, v, block_size=32, causal=True):
-    B, H, T, D = q.shape
-    scale = 1.0 / math.sqrt(D)
-    m = torch.full((B, H, T, 1), float("-inf"), device=q.device, dtype=q.dtype)
-    l = torch.zeros((B, H, T, 1), device=q.device, dtype=q.dtype)
-    acc = torch.zeros((B, H, T, D), device=q.device, dtype=q.dtype)
-    q_pos = torch.arange(T, device=q.device)[:, None] if causal else None
-    for j in range(0, T, block_size):
-        j_end = min(j + block_size, T)
-        scores = (q @ k[:, :, j:j_end, :].transpose(-1, -2)) * scale
-        if causal:
-            k_pos = torch.arange(j, j_end, device=q.device)[None, :]
-            scores = scores.masked_fill((k_pos > q_pos)[None, None, :, :], float("-inf"))
-        m_new = torch.maximum(m, scores.amax(dim=-1, keepdim=True))
-        alpha = torch.exp(m - m_new)
-        p_tile = torch.exp(scores - m_new)
-        l = alpha * l + p_tile.sum(dim=-1, keepdim=True)
-        acc = alpha * acc + (p_tile @ v[:, :, j:j_end, :])
-        m = m_new
-    return acc / l
-
-
-torch.manual_seed(96)
-B, H, T, D, B_c = 1, 2, 256, 32, 32
-q, k, v = torch.randn(B, H, T, D), torch.randn(B, H, T, D), torch.randn(B, H, T, D)
-
-with torch.no_grad(), AttentionMemoryAuditor() as audit_naive:
-    _ = naive_causal_attention(q, k, v)
-
-with torch.no_grad(), AttentionMemoryAuditor() as audit_flash:
-    _ = flash_attention_tiled(q, k, v, block_size=B_c, causal=True)
-
-budget = 2 * B * H * T * B_c
-print(f"Naive peak : {audit_naive.peak_numel:>7,} elems {audit_naive.peak_shape}")
-print(f"Tiled peak : {audit_flash.peak_numel:>7,} elems {audit_flash.peak_shape} "
-      f"({audit_naive.peak_numel / audit_flash.peak_numel:.1f}x smaller! budget={budget:,})")
-print(f"Tiled max_exp_last_dim={audit_flash.max_exp_last_dim}, max_reduce_dim_len={audit_flash.max_reduce_dim_len} (<= {B_c})")
+# Quick sanity check on a single (1, 2, 256, 32) score tile:
+with AttentionMemoryAuditor() as audit:
+    _ = torch.exp(torch.randn(1, 2, 256, 32)).sum(dim=-1, keepdim=True)
+print(
+    f"Auditor ready | peak={audit.peak_numel:,} {audit.peak_shape} "
+    f"| max_exp={audit.max_exp_last_dim} | max_reduce={audit.max_reduce_dim_len}"
+)
 ```
+
+Running `AttentionMemoryAuditor` side-by-side on naive causal attention versus `flash_attention_tiled` for `(B=1, H=2, T=256, D=32)` with `block_size=32` yields:
+
+```text
+Naive peak : 131,072 elems (2, 256, 256)
+Tiled peak :  16,384 elems (1, 2, 256, 32) (8.0x smaller! budget=32,768)
+Tiled max_exp_last_dim=32, max_reduce_dim_len=32 (<= 32)
+```
+
+> [!example]- Unfold: Full self-contained audit runner (naive vs `flash_attention_tiled`)
+> ```python
+> import math
+> import torch
+> from torch.utils._python_dispatch import TorchDispatchMode
+>
+>
+> class AttentionMemoryAuditor(TorchDispatchMode):
+>     def __init__(self) -> None:
+>         super().__init__()
+>         self.peak_numel = 0
+>         self.peak_shape: tuple[int, ...] = ()
+>         self.max_exp_last_dim = 0
+>         self.max_reduce_dim_len = 0
+>
+>     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+>         op = func.name()
+>         if op in {"aten::sum.dim_IntList", "aten::amax", "aten::max.dim"} and args and isinstance(args[0], torch.Tensor):
+>             t_in = args[0]
+>             dims = args[1] if len(args) > 1 else None
+>             dims = [dims] if isinstance(dims, int) else (dims or [])
+>             for d in dims:
+>                 self.max_reduce_dim_len = max(self.max_reduce_dim_len, int(t_in.shape[d]))
+>         out = func(*args, **(kwargs or {}))
+>         self._scan(out, is_exp=("aten::exp" in op))
+>         return out
+>
+>     def _scan(self, obj, is_exp: bool = False) -> None:
+>         if isinstance(obj, torch.Tensor):
+>             if obj.numel() > self.peak_numel:
+>                 self.peak_numel = obj.numel()
+>                 self.peak_shape = tuple(obj.shape)
+>             if is_exp and obj.ndim >= 1:
+>                 self.max_exp_last_dim = max(self.max_exp_last_dim, int(obj.shape[-1]))
+>         elif isinstance(obj, (tuple, list)):
+>             for item in obj:
+>                 self._scan(item, is_exp=is_exp)
+>
+>
+> def naive_causal_attention(q: torch.Tensor, k: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
+>     T, D = q.shape[2], q.shape[3]
+>     scores = (q @ k.transpose(-1, -2)) / math.sqrt(D)
+>     idx = torch.arange(T, device=q.device)
+>     scores = scores.masked_fill((idx[None, :] > idx[:, None])[None, None, :, :], float("-inf"))
+>     return torch.softmax(scores, dim=-1) @ v
+>
+>
+> def flash_attention_tiled(q, k, v, block_size=32, causal=True):
+>     B, H, T, D = q.shape
+>     scale = 1.0 / math.sqrt(D)
+>     m = torch.full((B, H, T, 1), float("-inf"), device=q.device, dtype=q.dtype)
+>     l = torch.zeros((B, H, T, 1), device=q.device, dtype=q.dtype)
+>     acc = torch.zeros((B, H, T, D), device=q.device, dtype=q.dtype)
+>     q_pos = torch.arange(T, device=q.device)[:, None] if causal else None
+>     for j in range(0, T, block_size):
+>         j_end = min(j + block_size, T)
+>         scores = (q @ k[:, :, j:j_end, :].transpose(-1, -2)) * scale
+>         if causal:
+>             k_pos = torch.arange(j, j_end, device=q.device)[None, :]
+>             scores = scores.masked_fill((k_pos > q_pos)[None, None, :, :], float("-inf"))
+>         m_new = torch.maximum(m, scores.amax(dim=-1, keepdim=True))
+>         alpha = torch.exp(m - m_new)
+>         p_tile = torch.exp(scores - m_new)
+>         l = alpha * l + p_tile.sum(dim=-1, keepdim=True)
+>         acc = alpha * acc + (p_tile @ v[:, :, j:j_end, :])
+>         m = m_new
+>     return acc / l
+>
+>
+> torch.manual_seed(96)
+> B, H, T, D, B_c = 1, 2, 256, 32, 32
+> q, k, v = torch.randn(B, H, T, D), torch.randn(B, H, T, D), torch.randn(B, H, T, D)
+>
+> with torch.no_grad(), AttentionMemoryAuditor() as audit_naive:
+>     _ = naive_causal_attention(q, k, v)
+>
+> with torch.no_grad(), AttentionMemoryAuditor() as audit_flash:
+>     _ = flash_attention_tiled(q, k, v, block_size=B_c, causal=True)
+>
+> budget = 2 * B * H * T * B_c
+> print(f"Naive peak : {audit_naive.peak_numel:>7,} elems {audit_naive.peak_shape}")
+> print(f"Tiled peak : {audit_flash.peak_numel:>7,} elems {audit_flash.peak_shape} "
+>       f"({audit_naive.peak_numel / audit_flash.peak_numel:.1f}x smaller! budget={budget:,})")
+> print(f"Tiled max_exp_last_dim={audit_flash.max_exp_last_dim}, max_reduce_dim_len={audit_flash.max_reduce_dim_len} (<= {B_c})")
+> ```
 
 Look at that hard proof:
 - Naive attention allocates **`131,072` elements** (flattening `(B, H, T, T)` to `(2, 256, 256)` inside batched matmul)!
 - Our KV-tiled online softmax allocates at most **`16,384` elements** (`(1, 2, 256, 32)`) — **8.0× smaller**, strictly under `2 * B * H * T * B_c = 32,768`, with every `exp` and reduction staying `<= 32`!
 
-> [!note]- Why real CUDA FlashAttention is even faster than a Python loop
-> Our PyTorch loop implements the exact Online Softmax **algorithm** and proves $O(T \cdot B_c)$ peak intermediate tensor size, yet each Python iteration still dispatches separate eager kernels (`matmul`, `amax`, `exp`, `sum`, `matmul`) that touch HBM between ops. Real **FlashAttention** fuses the entire inner loop over `Q` and `K/V` tiles into a **single CUDA kernel** that keeps `Q_i`, `K_j`, `V_j`, `m`, `l`, and `acc` completely inside on-chip **SRAM** — and saves only `(out, logsumexp)` for backward, recomputing attention tiles on the fly just like Chapter 10's activation checkpointing!
+### From our $O(T \cdot B_c)$ Python loop to real $O(B_r \cdot B_c)$ SRAM kernels
+
+Our PyTorch teaching loop tiles only along `K`/`V` (holding a `(B, H, T, B_c)` score tile) and dispatches separate eager ops (`matmul`, `amax`, `exp`, `sum`, `matmul`) that still round-trip intermediate tiles through HBM. Real CUDA **FlashAttention** adds an **outer tiling loop over `Q` blocks of size $B_r$** and fuses the entire double loop into a single GPU kernel — shrinking the active tile to **$O(B_r \cdot B_c)$** so `Q_i`, `K_j`, `V_j`, and the running `(m, l, acc)` live completely inside on-chip **SRAM** without ever writing scores to HBM. For backward, it saves only `(out, logsumexp)` in $O(T)$ HBM and recomputes attention tiles on the fly inside SRAM, applying [Chapter 10](10%20-%20Mixed%20Precision,%20Training%20Memory%20Accounting,%20and%20Checkpointing.md)'s activation-checkpointing tradeoff directly inside the attention kernel.
 
 ## Production attention: `F.scaled_dot_product_attention`
 

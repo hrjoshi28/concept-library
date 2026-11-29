@@ -1,5 +1,5 @@
 ---
-title: "14. Capstone — Building, Training, and Serving a Modern Mini-Transformer"
+title: "17. Capstone — Building, Training, and Serving a Modern Mini-Transformer"
 aliases:
   - Capstone — Building, Training, and Serving a Modern Mini-Transformer
   - PyTorch Capstone
@@ -11,18 +11,18 @@ tags:
   - transformer
   - llm
   - systems
-description: Synthesize all 13 chapters into a runnable modern mini-Llama Transformer — combining custom RMSNorm, RoPE, GQA with compact KV-caching, tiled FlashAttention/SDPA, SwiGLU, AMP, checkpointing, uneven micro-batch accumulation, and torch.compile.
+description: Synthesize all 16 chapters into a runnable modern mini-Llama Transformer — combining custom RMSNorm, RoPE, GQA with compact KV-caching, tiled FlashAttention/SDPA, SwiGLU, AMP, checkpointing, uneven micro-batch accumulation, torch.compile, meta-device dry runs, torch.func, and FSDP2/TP scaling.
 publish: true
 ---
 
 > [!abstract] Central idea
-> A modern Llama-style Transformer is not an opaque monolith — it is the clean composition of every single mechanism you built from scratch in Chapters 01–13: **strided views**, **custom autograd**, **`nn.Module` trees**, **RoPE + GQA + compact KV-caching**, **online tiled FlashAttention**, **AMP + checkpointing + exact micro-batch accumulation**, and **`torch.compile`**.
+> A modern Llama-style Transformer is not an opaque monolith — it is the clean composition of every single mechanism you built from scratch in Chapters 01–16: **strided views**, **custom autograd**, **`nn.Module` trees**, **RoPE + GQA + compact KV-caching**, **online tiled FlashAttention**, **AMP + checkpointing + exact micro-batch accumulation**, **`torch.compile`**, the **`c10::Dispatcher`**, **`torch.func` transforms**, and **multi-GPU FSDP2 / Tensor Parallelism**.
 >
-> **You will be able to:** assemble and verify a complete modern mini-Llama block (checking custom `RMSNorm` via `gradcheck` and proving `eager == tiled == SDPA`), prove exact numerical equivalence across full recomputation, 1-token streaming, and chunked KV-cache decoding, run a production compiled + AMP + checkpointed training harness with uneven micro-batch accumulation, and diagnose new PyTorch systems problems from first principles.
+> **You will be able to:** assemble and verify a complete modern mini-Llama block (checking custom `RMSNorm` via `gradcheck` and proving `eager == tiled == SDPA`), prove exact numerical equivalence across full recomputation, 1-token streaming, and chunked KV-cache decoding, run a production compiled + AMP + checkpointed training harness with uneven micro-batch accumulation, and reason quantitatively about `meta` dry-runs, `vmap(grad)`, and FSDP2 scaling.
 
 ## Why this matters
 
-Every chapter in this track isolated one foundational mechanism so you could verify its invariants cleanly. In production LLM engineering, all 13 mechanisms run inside the **same 150 lines of code** — and a single broken invariant (an unscaled uneven micro-batch, a forgotten `position_offset` in RoPE, an unguarded weight decay on `RMSNorm`, or an in-place mutation) quietly corrupts training or serving.
+Every chapter in this track isolated one foundational mechanism so you could verify its invariants cleanly. In production LLM engineering, all 16 chapters' mechanisms run inside the **same training and serving stack** — and a single broken invariant (an unscaled uneven micro-batch, a forgotten `position_offset` in RoPE, an unguarded weight decay on `RMSNorm`, an in-place mutation, or a mis-sized FSDP cluster) quietly corrupts training or serving.
 
 Here is how every piece of our **Modern Mini-Llama Transformer** maps back to the chapters where you mastered it:
 
@@ -34,7 +34,8 @@ Here is how every piece of our **Modern Mini-Llama Transformer** maps back to th
 | **Attention Kernel (`Tiled` / `SDPA`)** | KV-tiled Online Safe Softmax `(m, l, acc, alpha)` toggleable with fused `F.scaled_dot_product_attention` | [Ch 12](12%20-%20Online%20Softmax%20and%20Tiled%20FlashAttention.md) |
 | **Feed-Forward (`SwiGLU`)** | Bias-free 3-linear gated FFN (`w_gate`, `w_up`, `w_down`, exact `3 * d_model * d_ff` params) | [Ch 05](05%20-%20nn.Module,%20Parameters,%20Buffers,%20and%20Model%20Lifecycle.md) |
 | **Training Loop & Accumulation** | `DataLoader`, `AdamW` param groups (no decay on 1D norms), exact uneven `reduction="sum" / total_tokens`, `clip_grad_norm_`, `float(loss.item())` | [Ch 03](03%20-%20How%20Autograd%20Works%20-%20Computation%20Graphs%20and%20Reverse-Mode%20AD.md), [Ch 04](04%20-%20Autograd%20Safety%20-%20In-Place%20Mutations,%20Version%20Counters,%20and%20Grad%20Modes.md), [Ch 07](07%20-%20Losses,%20Optimizers,%20and%20the%20Canonical%20Training%20Loop.md), [Ch 08](08%20-%20Datasets,%20DataLoaders,%20and%20Batch%20Collation.md) |
-| **Memory, Precision & Speed** | `torch.amp.autocast('cpu', dtype=torch.bfloat16)`, `checkpoint(..., use_reentrant=False)`, `torch.compile(..., dynamic=True)`, `eval()` + `inference_mode()` | [Ch 04](04%20-%20Autograd%20Safety%20-%20In-Place%20Mutations,%20Version%20Counters,%20and%20Grad%20Modes.md), [Ch 09](09%20-%20Devices,%20Accelerators,%20and%20Asynchronous%20Execution.md), [Ch 10](10%20-%20Mixed%20Precision,%20Training%20Memory%20Accounting,%20and%20Checkpointing.md), [Ch 13](13%20-%20torch.compile,%20Graph%20Breaks,%20and%20Profiling.md) |
+| **Memory, Precision & Compilation** | `torch.amp.autocast('cpu', dtype=torch.bfloat16)`, `checkpoint(..., use_reentrant=False)`, `torch.compile(..., dynamic=True)`, `eval()` + `inference_mode()` | [Ch 04](04%20-%20Autograd%20Safety%20-%20In-Place%20Mutations,%20Version%20Counters,%20and%20Grad%20Modes.md), [Ch 09](09%20-%20Devices,%20Accelerators,%20and%20Asynchronous%20Execution.md), [Ch 10](10%20-%20Mixed%20Precision,%20Training%20Memory%20Accounting,%20and%20Checkpointing.md), [Ch 13](13%20-%20torch.compile,%20Graph%20Breaks,%20and%20Profiling.md) |
+| **Architecture, Transforms & Scaling** | `c10::Dispatcher` & `device="meta"` dry runs, safe `weights_only=True` checkpoints, `torch.func` (`vmap(grad)`, JVP/VJP), and FSDP2 (`16Ψ/N`) / Megatron TP | [Ch 14](14%20-%20PyTorch%20Architecture,%20the%20Dispatcher,%20and%20Production%20Debugging.md), [Ch 15](15%20-%20Forward-Mode%20vs%20Reverse-Mode%20AD%20and%20torch.func.md), [Ch 16](16%20-%20Distributed%20Collectives%20and%20Scaling%20Beyond%20One%20GPU.md) |
 
 ---
 
@@ -531,15 +532,16 @@ Watch every chapter fire in harmony: in just 4 tiny epochs on CPU, the compiled,
 
 ---
 
-## Explore all three interactive PyTorch labs
+## Explore all four interactive PyTorch labs
 
-All three full multi-tab PyTorch sandboxes are unlocked as permanent reference tools. Experiment with **4-Bucket Training Memory & Checkpointing**, **FP32/BF16/FP16 & `GradScaler`**, and **Online Tiled Softmax** side by side below — or open the Storage/Strides and Autograd/Grad-Modes labs directly:
+All four interactive PyTorch sandboxes are unlocked as permanent reference tools. Experiment with **4-Bucket Training Memory & Checkpointing**, **FP32/BF16/FP16 & `GradScaler`**, and **Online Tiled Softmax** side by side below — or open the Storage/Strides, Autograd/Grad-Modes, and Distributed Collectives/FSDP labs directly:
 
 <iframe class="note-explorer pytorch-memory-lab" title="Full training memory, AMP, and online FlashAttention lab" src="../Media/PyTorch/training-memory-lab.htm" loading="lazy" sandbox="allow-scripts allow-same-origin"></iframe>
 
 - [Open the full Storage, Strides & `_version` Lab](../Media/PyTorch/storage-strides-lab.htm)
 - [Open the full Diamond Autograd DAG & Grad-Modes Lab](../Media/PyTorch/autograd-dag-lab.htm)
 - [Open the full Training Memory, AMP & FlashAttention Lab](../Media/PyTorch/training-memory-lab.htm)
+- [Open the full Distributed Collectives & FSDP Lab](../Media/PyTorch/distributed-scaling-lab.htm)
 
 ---
 
@@ -560,12 +562,15 @@ All three full multi-tab PyTorch sandboxes are unlocked as permanent reference t
 | Build modern LLM causal attention | Half-split `apply_rope` (`base=500_000`), GQA `repeat_interleave`/`.expand()`, compact `(B, Hkv, Tk, D)` cache | Cache BEFORE head expansion; offset causal mask `offset = Tk - Tq` unifies prefill, 1-token, and chunked decode | [Ch 11](11%20-%20Attention%20Internals%20-%20RoPE,%20GQA,%20and%20Compact%20KV-Caching.md) |
 | Break the $O(T^2)$ attention memory wall | KV-tiled Online Safe Softmax (`m, l, acc`, $\alpha = \exp(m - m_{\text{new}})$), `F.scaled_dot_product_attention` | Never materialize `(B, H, T, T)` scores; verify $O(T \cdot B_c)$ peak allocation via `TorchDispatchMode` | [Ch 12](12%20-%20Online%20Softmax%20and%20Tiled%20FlashAttention.md) |
 | Compile graphs & profile bottlenecks | `torch.compile(..., dynamic=True)`, `torch._dynamo.explain`, `fullgraph=True`, `torch.profiler.profile` | Audit silent graph breaks; sort profiler tables by **`Self` time**, not `Total` time | [Ch 13](13%20-%20torch.compile,%20Graph%20Breaks,%20and%20Profiling.md) |
+| Debug production runs & inspect internals | `c10::Dispatcher` (`DispatchKeySet`), `device="meta"`, `torch.load(..., weights_only=True, map_location="cpu")`, `set_detect_anomaly(True)` | `meta` allocates 0 physical bytes (`data_ptr == 0`); `weights_only=True` blocks pickle RCE; disable anomaly detection after debugging | [Ch 14](14%20-%20PyTorch%20Architecture,%20the%20Dispatcher,%20and%20Production%20Debugging.md) |
+| Differentiate & vectorize functionally | `torch.func` (`jvp`, `vjp`, `jacfwd`, `jacrev`, `functional_call`, `vmap(grad)`) | Forward-mode JVP sweeps columns ($O(n)$, zero tape); reverse-mode VJP sweeps rows ($O(m)$); use `in_dims=(None, 0, 0)` to share params | [Ch 15](15%20-%20Forward-Mode%20vs%20Reverse-Mode%20AD%20and%20torch.func.md) |
+| Scale beyond one GPU | `AllReduce == ReduceScatter + AllGather`, `DDP`, `fully_shard` (FSDP2/`DTensor`), Megatron Column+Row TP | FSDP2 shrinks static state $N\times$ (`16Ψ/N`) for `1.5×` comm (`3Ψ` vs `2Ψ`); keep TP inside NVLink nodes and FSDP2 across nodes | [Ch 16](16%20-%20Distributed%20Collectives%20and%20Scaling%20Beyond%20One%20GPU.md) |
 
 ---
 
 ## Mastery self-test
 
-Solve all five challenges on paper or in a blank file **before** unfolding the answers.
+Solve all six challenges on paper or in a blank file **before** unfolding the answers.
 
 > [!question] Challenge 1 — Storage, strides, and zero-stride `.expand()` (Ch 02)
 > Given `x = torch.arange(24, dtype=torch.float32).reshape(4, 6)`, predict `(shape, stride, storage_offset, is_contiguous, shares_storage)` **without running Python** for:
@@ -673,17 +678,50 @@ Solve all five challenges on paper or in a blank file **before** unfolding the a
 >    - `acc_new = alpha * 3.0 + 1.0 * 10.0 ≈ 10.4060`
 >    - Output: `acc_new / l_new ≈ 10.4060 / 1.2030 ≈ 8.6500` — mathematically identical to computing full softmax across both tiles at once!
 
-**Spaced recall:** Close these notes today and rebuild `GQAAttention` + `apply_rope(..., position_offset)` from a blank editor. Tomorrow, write `RMSNormFunction` and verify it with `float64` `gradcheck` without peeking; next week, implement KV-tiled Online FlashAttention and audit its peak tensor allocation live with `TorchDispatchMode`.
+> [!question] Challenge 6 — `device="meta"` dry-run, `vmap(grad)` per-sample gradients, and FSDP2 scaling (Ch 14 + Ch 15 + Ch 16)
+> 1. You instantiate a **16-layer** Transformer (`d_model = 4096`, `d_ff = 14336`, roughly `Ψ = 4 × 10^9` trainable parameters) inside `with torch.device("meta"):` on a laptop. How many **physical bytes of RAM** do its parameters allocate, and what is its **static mixed-precision `AdamW` VRAM per GPU** (`16 B/param`) when sharded across **`N = 8` GPUs with FSDP2** versus replicated with **DDP**?
+> 2. Write a 6-line runnable snippet using `functional_call` + `vmap(grad(...))` to compute **exact per-sample gradients** for a 2-layer bias-free MLP on a batch of `B = 8` samples (`x: (8, 6)`, `y: (8, 3)`), and verify the output gradient tensor shape for the first weight matrix.
+
+> [!example]- Reveal answer
+> 1. - **Physical RAM on `device="meta"`:** **`0 bytes`** (every parameter has `data_ptr() == 0` because `Meta` is a storage-free `DispatchKey`).
+>    - **Total static AdamW state:** `16 B/param × 4B = 64 GB`.
+>    - **DDP (`N = 8`):** **`64 GB / GPU`** (replicated), communication volume `2Ψ`.
+>    - **FSDP2 (`N = 8`):** **`64 / 8 = 8 GB / GPU`** (`8×` smaller!), communication volume `3Ψ` (`AllGather` fwd + `AllGather` bwd + `ReduceScatter` bwd).
+> 2. Loop-free per-sample gradients via `functional_call` + `vmap(grad)` (plus `meta` verification):
+>    ```python
+>    import torch
+>    import torch.nn as nn
+>    import torch.nn.functional as F
+>    from torch.func import functional_call, grad, vmap
+>
+>    torch.manual_seed(0)
+>    with torch.device("meta"):
+>        meta_proj = nn.Linear(4096, 14336, bias=False)
+>    assert meta_proj.weight.data_ptr() == 0  # 0 physical bytes!
+>
+>    mlp = nn.Sequential(nn.Linear(6, 12, bias=False), nn.SiLU(), nn.Linear(12, 3, bias=False))
+>    params = dict(mlp.named_parameters())
+>    xb, yb = torch.randn(8, 6), torch.randn(8, 3)
+>
+>    def loss_fn(p, x_one, y_one):
+>        return F.mse_loss(functional_call(mlp, p, (x_one,)), y_one)
+>
+>    per_sample = vmap(grad(loss_fn), in_dims=(None, 0, 0))(params, xb, yb)
+>    assert per_sample["0.weight"].shape == (8, 12, 6)
+>    print("Verified meta data_ptr=0 & per-sample grad shape:", tuple(per_sample["0.weight"].shape))
+>    ```
+
+**Spaced recall:** Close these notes today and rebuild `GQAAttention` + `apply_rope(..., position_offset)` from a blank editor. Tomorrow, write `RMSNormFunction` and verify it with `float64` `gradcheck` without peeking; next week, implement KV-tiled Online FlashAttention, write a `vmap(grad)` per-sample gradient test, and compute DDP vs FSDP2 memory and collective budgets from memory.
 
 ---
 
 ## Key takeaways
 
 > [!summary] Mental model capsule
-> - **PyTorch is transparent all the way down:** every high-level LLM block reduces to strided `UntypedStorage` buffers, a version-guarded reverse-mode autograd DAG, `nn.Module` parameter trees, explicit memory-hierarchy scheduling, and guarded FX graph compilation.
-> - **Verify invariants, not just loss curves:** `gradcheck` in `float64`, `eager == tiled == SDPA` equivalence, `full == streaming == chunked` KV-cache equivalence, exact uneven micro-batch gradient parity, `TorchDispatchMode` peak-memory audits, and `torch._dynamo.explain` graph-break checks catch bugs before they burn compute.
-> - **You now hold the full single-device PyTorch systems stack** — ready to scale outward to distributed training (`DDP`, `FSDP`, Tensor/Pipeline Parallelism) or dive downward into custom Triton GPU kernels.
+> - **PyTorch is transparent all the way down:** every high-level LLM block reduces to strided `UntypedStorage` buffers, a key-peeling `c10::Dispatcher`, a version-guarded reverse-mode autograd DAG, `nn.Module` parameter trees, explicit memory-hierarchy scheduling, guarded FX graph compilation, and four symmetric distributed collectives.
+> - **Verify invariants, not just loss curves:** `gradcheck` in `float64`, `eager == tiled == SDPA` equivalence, `full == streaming == chunked` KV-cache equivalence, exact uneven micro-batch gradient parity, `device="meta"` dry-runs, `weights_only=True` resumable checkpoints, `TorchDispatchMode` peak-memory audits, and `torch._dynamo.explain` graph-break checks catch bugs before they burn compute.
+> - **You now hold the full PyTorch systems stack** — from single-tensor strides and the C++ Dispatcher to functional `torch.func` transforms, `torch.compile`, and multi-GPU FSDP2 / Megatron Tensor Parallelism.
 
 ---
 
-[← Previous: 13. `torch.compile`, Graph Breaks, and Profiling](13%20-%20torch.compile,%20Graph%20Breaks,%20and%20Profiling.md) · [↑ Course Roadmap](index.md)
+[← Previous: 16. Distributed Collectives and Scaling Beyond One GPU](16%20-%20Distributed%20Collectives%20and%20Scaling%20Beyond%20One%20GPU.md) · [↑ Course Roadmap](index.md)

@@ -25,6 +25,16 @@ Normally, PyTorch builds the backward graph automatically from small primitive o
 1. **Custom math or fused kernels**: sometimes a backward formula simplifies dramatically on paper, saves far fewer intermediate tensors than eager autograd would stash, or wraps a non-PyTorch / fused kernel whose derivative PyTorch cannot infer automatically.
 2. **Observability below `nn.Module`**: Chapter 05's forward and backward hooks only fire at `nn.Module` boundaries. When you want to verify *which* primitive ops ran inside a function — or prove that no giant intermediate tensor was silently allocated — you need a hook at the **operator dispatch** layer.
 
+Both levers sit on one single vertical axis inside PyTorch's execution stack (which we unpack end-to-end in [Chapter 14](14%20-%20PyTorch%20Architecture,%20the%20Dispatcher,%20and%20Production%20Debugging.md)):
+
+```text
+Python tensor call  (e.g. CustomRMSNorm(x))
+  │
+  ▼  1. Autograd layer    ← intercept here with `torch.autograd.Function` (custom forward / backward)
+  ▼  2. ATen Dispatcher   ← intercept here with `TorchDispatchMode` (audit every primitive ATen op)
+  ▼  3. Hardware kernel   (CPU / CUDA / MPS execution)
+```
+
 This chapter teaches both levers: `torch.autograd.Function` (plus `gradcheck` to prove your derivatives are bug-free) and `TorchDispatchMode`.
 
 ## Anatomy of `torch.autograd.Function`
@@ -73,7 +83,7 @@ Four rules to lock into muscle memory:
 
 ## Analytical RMSNorm: forward, derivation, and implementation
 
-Modern LLMs (Llama, Mistral, Gemma, Qwen) replaced LayerNorm with **RMSNorm** (*Root Mean Square Normalization*), which drops mean-centering and bias terms to normalize solely by root-mean-square magnitude along the last dimension $D$.
+Modern LLMs (Llama, Mistral, Gemma, Qwen) replaced LayerNorm with **RMSNorm** (*Root Mean Square Normalization*), which drops mean-centering and bias terms to normalize solely by root-mean-square magnitude along the last dimension $D$. Why? Empirical scaling showed that **re-scaling variance** delivers almost all of LayerNorm's optimization stability, so dropping mean subtraction removes an entire reduction pass over memory for free.
 
 For an input vector $x \in \mathbb{R}^D$, learnable scale $w \in \mathbb{R}^D$, and small constant $\varepsilon > 0$:
 
@@ -100,8 +110,8 @@ Given upstream gradient $g_y = \frac{\partial L}{\partial y}$ (same shape as $x$
    Combine both paths and factor out $r$:
    $$dx = r \cdot \Big(g - \hat{x} \cdot \text{mean}_{-1}(g \odot \hat{x})\Big)$$
 
-Look how astonishingly clean that formula is:
-- We only save three tensors: `ctx.save_for_backward(x_hat, weight, r)` (we don't even need to save the original `x`!).
+Look how astonishingly clean that formula is — and why a custom autograd node pays off:
+- Eager autograd on `x * torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + eps) * weight` builds ~6 separate `grad_fn` nodes (`Pow`, `Mean`, `Add`, `Rsqrt`, `Mul`, `Mul`) saving intermediate squares, means, and inputs. Our custom `RMSNormFunction` collapses all 6 into **one** autograd node saving only three tensors: `ctx.save_for_backward(x_hat, weight, r)` (we don't even need to save the original `x`!).
 - Every single operation is element-wise or a reduction along `dim=-1` with `keepdim=True` — zero Python loops, works identically on 2D, 3D, and non-contiguous tensors, and preserves `float32` / `float64` dtypes automatically!
 
 ```python
@@ -199,68 +209,49 @@ and compares the full numerical Jacobian against the analytical Jacobian produce
 > [!warning] Always run `gradcheck` in `torch.float64`!
 > `gradcheck` uses tiny perturbations like $\delta = 10^{-6}$. In `float32` (~7 decimal digits of precision), subtracting $f(x + 10^{-6}) - f(x - 10^{-6})$ loses nearly all significant digits to catastrophic cancellation, causing false failures even on mathematically exact derivatives. Cast inputs and weights to **`dtype=torch.float64`** before calling `gradcheck`.
 
-Let's verify `RMSNormFunction.apply` across 2D, 3D, and custom `eps`, and then intentionally break the derivative to watch `gradcheck` catch it red-handed:
+Let's verify our analytical RMSNorm backward across 2D, 3D, and custom `eps`, then flip one boolean (`include_radial=False`) to drop the indirect coupling term through $r$ and watch `gradcheck` catch the bug red-handed:
 
 ```python
 import torch
 from torch.autograd import gradcheck
 
 
-class RMSNormFunction(torch.autograd.Function):
+class RMSNormCheck(torch.autograd.Function):
+    """Self-contained RMSNorm harness to test exact vs buggy (no radial term) backward."""
     @staticmethod
-    def forward(ctx, x: torch.Tensor, weight: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
+    def forward(ctx, x: torch.Tensor, weight: torch.Tensor, eps: float = 1e-6, include_radial: bool = True):
         r = torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + eps)
         x_hat = x * r
         ctx.save_for_backward(x_hat, weight, r)
+        ctx.include_radial = include_radial
         return x_hat * weight
 
     @staticmethod
     def backward(ctx, grad_output: torch.Tensor):
         x_hat, weight, r = ctx.saved_tensors
         g = grad_output * weight
-        dx = r * (g - x_hat * (g * x_hat).mean(dim=-1, keepdim=True)) if ctx.needs_input_grad[0] else None
-        if ctx.needs_input_grad[1]:
-            dw = (grad_output * x_hat).sum(dim=tuple(range(grad_output.ndim - 1))) if grad_output.ndim > 1 else grad_output * x_hat
-        else:
-            dw = None
-        return dx, dw, None
+        # Dropping the `- x_hat * mean(g * x_hat)` term treats r as constant (BUG!)
+        dx = r * (g - x_hat * (g * x_hat).mean(dim=-1, keepdim=True)) if ctx.include_radial else r * g
+        dw = (grad_output * x_hat).sum(dim=tuple(range(grad_output.ndim - 1))) if grad_output.ndim > 1 else grad_output * x_hat
+        return dx, dw, None, None
 
 
 torch.manual_seed(0)
 
-# 1. 2D (4, 6) check
+# 1. Exact backward passes float64 gradcheck on both 2D and 3D inputs (custom eps=1e-2)
 x2d = torch.randn(4, 6, dtype=torch.float64, requires_grad=True)
 w2d = torch.randn(6, dtype=torch.float64, requires_grad=True)
-print("2D gradcheck:", gradcheck(RMSNormFunction.apply, (x2d, w2d, 1e-6)))  # True
+print("2D gradcheck:", gradcheck(RMSNormCheck.apply, (x2d, w2d, 1e-6, True)))  # True
 
-# 2. 3D (2, 3, 5) with custom eps=1e-2
 x3d = torch.randn(2, 3, 5, dtype=torch.float64, requires_grad=True)
 w3d = torch.randn(5, dtype=torch.float64, requires_grad=True)
-print("3D gradcheck (eps=1e-2):", gradcheck(RMSNormFunction.apply, (x3d, w3d, 1e-2)))  # True
+print("3D gradcheck (eps=1e-2):", gradcheck(RMSNormCheck.apply, (x3d, w3d, 1e-2, True)))  # True
 
-
-# 3. Deliberately buggy RMSNorm that forgets the indirect coupling term through r
-class BuggyRMSNorm(torch.autograd.Function):
-    @staticmethod
-    def forward(ctx, x: torch.Tensor, weight: torch.Tensor, eps: float = 1e-6) -> torch.Tensor:
-        r = torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + eps)
-        x_hat = x * r
-        ctx.save_for_backward(x_hat, weight, r)
-        return x_hat * weight
-
-    @staticmethod
-    def backward(ctx, grad_output: torch.Tensor):
-        x_hat, weight, r = ctx.saved_tensors
-        dx = r * (grad_output * weight)  # BUG: treats r as constant!
-        dw = (grad_output * x_hat).sum(dim=tuple(range(grad_output.ndim - 1)))
-        return dx, dw, None
-
-
+# 2. Drop the indirect coupling term (include_radial=False) -> caught immediately!
 try:
-    gradcheck(BuggyRMSNorm.apply, (x2d, w2d, 1e-6))
+    gradcheck(RMSNormCheck.apply, (x2d, w2d, 1e-6, False))
 except Exception as err:
-    first_line = str(err).splitlines()[0]
-    print("BuggyRMSNorm caught:", first_line)
+    print("BuggyRMSNorm caught:", str(err).splitlines()[0])
 # BuggyRMSNorm caught: Jacobian mismatch for output 0 with respect to input 0,
 ```
 

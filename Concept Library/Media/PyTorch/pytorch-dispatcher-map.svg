@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="440" viewBox="0 0 880 440" role="img" aria-labelledby="title desc">
+  <title id="title">PyTorch c10::Dispatcher Stack and Repository X-Ray</title>
+  <desc id="desc">Left panel traces a single torch.matmul(A, B) call top-to-bottom from Python API through torch/csrc C++ bindings into the c10::Dispatcher DispatchKeySet peeling Autocast, Autograd, PythonMode (TorchDispatchMode), and Backend Key (CPU, CUDA, MPS, Meta) down to ATen native kernels and hardware. Right panel maps five real directories in github.com/pytorch/pytorch (c10/, aten/src/ATen/native/native_functions.yaml, torch/csrc/, torch/_dynamo/, torch/_inductor/) to their architectural roles, concluding with the N times M to N plus M decoupling takeaway.</desc>
+  <defs>
+    <marker id="arr-teal" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 1L6 3.5L0 6" fill="none" stroke="#175c51" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-dark" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 1L6 3.5L0 6" fill="none" stroke="#172e2b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font: 400 24px Georgia, serif; fill: #172e2b; }
+    .subtitle { font: 400 13px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .sec-teal { font: 700 13.5px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .sec-sub { font: 500 11px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .lbl { font: 700 11px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .lbl-sm { font: 700 10px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .lbl-teal { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #175c51; }
+    .lbl-teal-sm { font: 700 9.5px ui-monospace, Menlo, Consolas, monospace; fill: #175c51; }
+    .lbl-amber { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #7c4610; }
+    .lbl-warn { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #8c2f2a; }
+    .lbl-on { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #fffdf7; }
+    .mono-muted { font: 500 10px ui-monospace, Menlo, Consolas, monospace; fill: #455d56; }
+    .mono-on-soft { font: 500 10px ui-monospace, Menlo, Consolas, monospace; fill: #d3ece2; }
+    .desc { font: 500 10.5px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .badge { font: 700 9px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .badge-amber { font: 700 9px system-ui, -apple-system, sans-serif; fill: #7c4610; }
+    .takeaway { font: 600 12px system-ui, -apple-system, sans-serif; fill: #fffdf7; }
+  </style>
+
+  <!-- Theme-neutral parchment canvas -->
+  <rect width="880" height="440" rx="22" fill="#f5f4ee"/>
+
+  <!-- Header -->
+  <text x="28" y="37" class="title">PyTorch c10::Dispatcher Stack &amp; Repo X-Ray</text>
+  <text x="28" y="56" class="subtitle">One call torch.matmul(A, B) peels DispatchKeys in priority order — decoupling cross-cutting features from device kernels</text>
+
+  <!-- ==================== LEFT PANEL: DISPATCHER STACK ==================== -->
+  <rect x="28" y="68" width="430" height="324" rx="12" fill="#fffdf7" stroke="#175c51" stroke-width="1.3"/>
+  <text x="42" y="89" class="sec-teal">1. DispatchKey Peeling: torch.matmul(A, B)</text>
+
+  <!-- Stage 1: Python API -->
+  <rect x="42" y="99" width="402" height="27" rx="6" fill="#d3ece2" stroke="#228073" stroke-width="1.1"/>
+  <text x="54" y="116.5" class="lbl">Python API: torch.matmul(A, B)</text>
+  <text x="434" y="116.5" class="mono-muted" text-anchor="end">Python user call</text>
+
+  <line x1="243" y1="126" x2="243" y2="136" stroke="#175c51" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+
+  <!-- Stage 2: torch/csrc/ C++ Binding -->
+  <rect x="42" y="137" width="402" height="27" rx="6" fill="#e5f2ec" stroke="#228073" stroke-width="1.1"/>
+  <text x="54" y="154.5" class="lbl">torch/csrc/ C++ Binding (THPVariable)</text>
+  <text x="434" y="154.5" class="mono-muted" text-anchor="end">unbox C++ Tensor</text>
+
+  <line x1="243" y1="164" x2="243" y2="174" stroke="#175c51" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+
+  <!-- Stage 3: c10::Dispatcher Box -->
+  <rect x="42" y="175" width="402" height="135" rx="9" fill="#f5f4ee" stroke="#175c51" stroke-width="1.3" stroke-dasharray="5 3"/>
+  <text x="52" y="191.5" class="lbl-teal">c10::Dispatcher (DispatchKeySet)</text>
+  <text x="434" y="191.5" class="mono-muted" text-anchor="end">highest-priority key runs</text>
+
+  <!-- Peel 1: Autocast -->
+  <rect x="52" y="198" width="382" height="23" rx="5" fill="#fdf1df" stroke="#c8944a" stroke-width="1.1"/>
+  <text x="62" y="213" class="lbl-amber">[1] Autocast</text>
+  <text x="425" y="213" class="mono-muted" text-anchor="end">cast BF16/FP16 → peel &amp; redispatch</text>
+
+  <!-- Peel 2: Autograd -->
+  <rect x="52" y="226" width="382" height="23" rx="5" fill="#faeae8" stroke="#d48983" stroke-width="1.1"/>
+  <text x="62" y="241" class="lbl-warn">[2] Autograd</text>
+  <text x="425" y="241" class="mono-muted" text-anchor="end">record grad_fn → peel &amp; redispatch</text>
+
+  <!-- Peel 3: PythonMode -->
+  <rect x="52" y="254" width="382" height="23" rx="5" fill="#e5f2ec" stroke="#228073" stroke-width="1.1"/>
+  <text x="62" y="269" class="lbl-teal">[3] PythonMode</text>
+  <text x="425" y="269" class="mono-muted" text-anchor="end">TorchDispatchMode → peel &amp; redispatch</text>
+
+  <!-- Peel 4: Backend Key -->
+  <rect x="52" y="282" width="382" height="23" rx="5" fill="#175c51"/>
+  <text x="62" y="297" class="lbl-on">[4] Backend Key</text>
+  <text x="425" y="297" class="mono-on-soft" text-anchor="end">CPU · CUDA · MPS · Meta (terminal)</text>
+
+  <line x1="243" y1="310" x2="243" y2="320" stroke="#175c51" stroke-width="1.5" marker-end="url(#arr-teal)"/>
+
+  <!-- Stage 4: ATen Native Kernel -->
+  <rect x="42" y="321" width="402" height="27" rx="6" fill="#d3ece2" stroke="#175c51" stroke-width="1.2"/>
+  <text x="54" y="338.5" class="lbl">ATen Native Kernel</text>
+  <text x="434" y="338.5" class="lbl-teal" text-anchor="end">aten/src/ATen/native/</text>
+
+  <line x1="243" y1="348" x2="243" y2="357" stroke="#172e2b" stroke-width="1.5" marker-end="url(#arr-dark)"/>
+
+  <!-- Stage 5: Hardware -->
+  <rect x="42" y="358" width="402" height="24" rx="6" fill="#172e2b"/>
+  <text x="54" y="374" class="lbl-on">Hardware</text>
+  <text x="434" y="374" class="mono-on-soft" text-anchor="end">CPU AVX/NEON · CUDA cuBLAS · Metal MPS</text>
+
+  <!-- ==================== RIGHT PANEL: REPO X-RAY ==================== -->
+  <rect x="472" y="68" width="380" height="324" rx="12" fill="#fffdf7" stroke="#228073" stroke-width="1.3"/>
+  <text x="486" y="89" class="sec-teal">2. Repo X-Ray: github.com/pytorch/pytorch</text>
+  <text x="486" y="106" class="sec-sub">Where each layer of the architecture lives in the real codebase</text>
+
+  <!-- Dir 1: c10/ -->
+  <rect x="486" y="116" width="352" height="47" rx="7" fill="#f5f4ee" stroke="#228073" stroke-width="1.1"/>
+  <text x="497" y="134" class="lbl-teal">c10/</text>
+  <rect x="782" y="122" width="46" height="16" rx="8" fill="#d3ece2"/>
+  <text x="805" y="133" class="badge" text-anchor="middle">CORE</text>
+  <text x="497" y="153" class="desc">TensorImpl, UntypedStorage, DispatchKeySet &amp; Dispatcher</text>
+
+  <!-- Dir 2: native_functions.yaml -->
+  <rect x="486" y="170" width="352" height="47" rx="7" fill="#f5f4ee" stroke="#228073" stroke-width="1.1"/>
+  <text x="497" y="188" class="lbl-teal-sm">aten/src/ATen/native/native_functions.yaml</text>
+  <rect x="782" y="176" width="46" height="16" rx="8" fill="#d3ece2"/>
+  <text x="805" y="187" class="badge" text-anchor="middle">ATEN</text>
+  <text x="497" y="207" class="desc">Schema registry for ~2,000 ops &amp; native C++/CUDA kernels</text>
+
+  <!-- Dir 3: torch/csrc/ -->
+  <rect x="486" y="224" width="352" height="47" rx="7" fill="#f5f4ee" stroke="#228073" stroke-width="1.1"/>
+  <text x="497" y="242" class="lbl-teal">torch/csrc/</text>
+  <rect x="774" y="230" width="54" height="16" rx="8" fill="#d3ece2"/>
+  <text x="801" y="241" class="badge" text-anchor="middle">BINDING</text>
+  <text x="497" y="261" class="desc">Python/C++ bridge, C++ autograd engine &amp; grad_fn nodes</text>
+
+  <!-- Dir 4: torch/_dynamo/ -->
+  <rect x="486" y="278" width="352" height="47" rx="7" fill="#fdf1df" stroke="#c8944a" stroke-width="1.1"/>
+  <text x="497" y="296" class="lbl-amber">torch/_dynamo/</text>
+  <rect x="770" y="284" width="58" height="16" rx="8" fill="#fffdf7" stroke="#c8944a" stroke-width="0.9"/>
+  <text x="799" y="295" class="badge-amber" text-anchor="middle">CAPTURE</text>
+  <text x="497" y="315" class="desc">PEP 523 bytecode tracer → FX graphs + runtime guards</text>
+
+  <!-- Dir 5: torch/_inductor/ -->
+  <rect x="486" y="332" width="352" height="47" rx="7" fill="#fdf1df" stroke="#c8944a" stroke-width="1.1"/>
+  <text x="497" y="350" class="lbl-amber">torch/_inductor/</text>
+  <rect x="770" y="338" width="58" height="16" rx="8" fill="#fffdf7" stroke="#c8944a" stroke-width="0.9"/>
+  <text x="799" y="349" class="badge-amber" text-anchor="middle">CODEGEN</text>
+  <text x="497" y="369" class="desc">Lowers FX graphs into fused Triton (GPU) &amp; C++ kernels</text>
+
+  <!-- ==================== BOTTOM TAKEAWAY STRIP ==================== -->
+  <rect x="28" y="402" width="824" height="26" rx="8" fill="#175c51"/>
+  <text x="440" y="419" class="takeaway" text-anchor="middle">N × M → N + M decoupling: N features (Autograd, Autocast, vmap) compose independently with M device backends</text>
+</svg>

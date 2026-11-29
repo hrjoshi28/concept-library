@@ -54,7 +54,11 @@ Notice that pure dot-product attention is **permutation-equivariant**: if you sh
 
 ### The geometric intuition: 2D plane rotations
 
-Instead of adding a position vector $p_m$ to an embedding (which mixes content and position into one noisy sum), **RoPE** splits every $D$-dimensional query or key head into $D/2$ **2D coordinate pairs** and rotates each pair $i \in \{0, 1, \dots, D/2 - 1\}$ at sequence position $m$ by an angle $\theta_{m, i}$:
+Why **rotate** queries and keys instead of **adding** a sinusoidal position vector $p_m$ to each token embedding? Look at the dot product:
+- **Additive embeddings** mix position into content, injecting three noisy cross-terms tied to absolute indices $m$ and $n$: $(q + p_m)^\top (k + p_n) = q^\top k + q^\top p_n + p_m^\top k + p_m^\top p_n$.
+- **Multiplicative rotations (RoPE)** apply an orthogonal 2D rotation $R_m$ so the dot product collapses to one clean term depending **purely** on relative offset $n - m$: $\langle R_m q, R_n k \rangle = q^\top R_m^\top R_n k = q^\top R_{n - m} k$.
+
+Concretely, **RoPE** splits every $D$-dimensional query or key head into $D/2$ **2D coordinate pairs** and rotates each pair $i \in \{0, 1, \dots, D/2 - 1\}$ at sequence position $m$ by an angle $\theta_{m, i}$:
 
 $$
 \theta_{m, i} = m \cdot \omega_i, \qquad \omega_i = \text{base}^{-2i / D}

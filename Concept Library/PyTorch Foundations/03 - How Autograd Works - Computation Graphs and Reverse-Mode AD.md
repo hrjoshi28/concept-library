@@ -24,6 +24,13 @@ publish: true
 
 In NumPy, computing gradients meant hand-deriving every Jacobian and wiring the backward pass manually. In PyTorch, you write only the forward math, call `loss.backward()`, and gradients appear automatically on your parameters.
 
+### Why Reverse-Mode AD — and its physical memory price
+
+Deep learning optimization has an extreme shape asymmetry: a network maps **$P$ parameters** (millions to billions of inputs) down to **$1$ scalar loss** $\mathcal{L} \in \mathbb{R}$.
+- Finite differences or **forward-mode AD** compute the sensitivity to *one* input direction per pass — requiring **$O(P)$ forward passes** per step (impossible when $P = 10^9$!).
+- **Reverse-mode AD** propagates derivatives backward from the single scalar output, computing **all $P$ parameter gradients in $O(1)$ backward pass** (we formalize this forward-mode vs reverse-mode — JVP vs VJP — duality in [Chapter 15](15%20-%20Forward-Mode%20vs%20Reverse-Mode%20AD%20and%20torch.func.md)).
+- **The inescapable physical price:** to evaluate local derivatives during that reverse pass (e.g. `other.data` for `a * b`, or `x` for `x**2`), autograd must **retain intermediate forward activations in memory** until `.backward()` runs. That single constraint drives half of PyTorch systems engineering: `_version` mutation guards and eager graph freeing ([Chapter 04](04%20-%20Autograd%20Safety%20-%20In-Place%20Mutations,%20Version%20Counters,%20and%20Grad%20Modes.md)), VRAM-saving micro-batch accumulation ([Chapter 07](07%20-%20Losses,%20Optimizers,%20and%20the%20Canonical%20Training%20Loop.md)), and the activation VRAM wall & checkpointing ([Chapter 10](10%20-%20Mixed%20Precision,%20Training%20Memory%20Accounting,%20and%20Checkpointing.md)).
+
 Treating `.backward()` as a black box works right up until your first real bug: `.grad` unexpectedly returns `None`, gradients double every step because you forgot to zero them, or a model with residual branches fails a gradient check. Every one of those surprises vanishes the moment you see the exact graph algorithm running under the hood.
 
 ## Reading PyTorch's live computation graph

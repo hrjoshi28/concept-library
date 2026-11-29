@@ -4,12 +4,12 @@ Open the [Concept Catalog](Catalog.base) to browse by topic. The **Review** view
 
 New notes start in **Drafts**. Run **Templates: Insert template**, then select **Study guide** or **DSA problem**. Set the `topic` to match the section so the catalog can group it. When the guide is ready to share, move it to its topic folder, set `status: Ready` and `publish: true`, and commit its Markdown and any publication assets.
 
-For sequential multi-chapter courses (such as the 14-chapter NumPy Foundations track under `Tensor Foundations` and the 14-chapter PyTorch Foundations track under `PyTorch Foundations`), add a track hub `index.md` and prefix chapters with zero-padded numbers (`01 - ...`, `02 - ...`) so both `Catalog.base` and Quartz's sidebar Explorer preserve the exact teaching order. Keep exercises self-contained with collapsed answer callouts rather than linking to local-only servers.
+For sequential multi-chapter courses (such as the 14-chapter NumPy Foundations track under `Tensor Foundations` and the 17-chapter PyTorch Foundations track under `PyTorch Foundations`), add a track hub `index.md` and prefix chapters with zero-padded numbers (`01 - ...`, `02 - ...`) so both `Catalog.base` and Quartz's sidebar Explorer preserve the exact teaching order. Keep exercises self-contained with collapsed answer callouts rather than linking to local-only servers.
 
 | Section | What belongs here |
 | --- | --- |
 | Tensor Foundations | NumPy, axis semantics, tensor operations |
-| PyTorch Foundations | PyTorch tensors, storage/strides, autograd, `nn.Module`, memory/AMP, LLM attention, `torch.compile` |
+| PyTorch Foundations | PyTorch tensors, storage/strides, autograd, `nn.Module`, memory/AMP, LLM attention, `torch.compile`, Dispatcher, `torch.func`, distributed scaling |
 | LLM Inference | KV cache, prefill and decoding |
 | Post-training | PPO, DPO, preference optimization |
 | Mathematics | Linear algebra, probability, optimization |

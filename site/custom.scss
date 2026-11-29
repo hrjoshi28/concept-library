@@ -347,7 +347,10 @@ article img:is(
   [src$="execution-visibility-stack.svg"],
   [src$="tensor-storage-header.svg"],
   [src$="autograd-dag-flow.svg"],
-  [src$="training-memory-and-amp.svg"]
+  [src$="training-memory-and-amp.svg"],
+  [src$="pytorch-dispatcher-map.svg"],
+  [src$="jvp-vs-vjp-duality.svg"],
+  [src$="distributed-collectives-fsdp.svg"]
 ) {
   content-visibility: visible;
   display: block;
@@ -577,6 +580,49 @@ article img:is(
 
   .note-explorer.pytorch-memory-lab[src$="#flash-only"] {
     height: 1000px;
+  }
+}
+
+.note-explorer.pytorch-dist-lab {
+  height: 720px;
+}
+
+.note-explorer.pytorch-dist-lab[src$="-only"],
+.note-explorer.pytorch-dist-lab[src$="#collectives-only"] {
+  height: 660px;
+}
+
+.note-explorer.pytorch-dist-lab[src$="#sharding-only"] {
+  height: 560px;
+}
+
+@media (max-width: 660px) {
+  .note-explorer.pytorch-dist-lab {
+    height: 1000px;
+  }
+
+  .note-explorer.pytorch-dist-lab[src$="-only"],
+  .note-explorer.pytorch-dist-lab[src$="#collectives-only"] {
+    height: 930px;
+  }
+
+  .note-explorer.pytorch-dist-lab[src$="#sharding-only"] {
+    height: 820px;
+  }
+}
+
+@media (max-width: 480px) {
+  .note-explorer.pytorch-dist-lab {
+    height: 1120px;
+  }
+
+  .note-explorer.pytorch-dist-lab[src$="-only"],
+  .note-explorer.pytorch-dist-lab[src$="#collectives-only"] {
+    height: 1040px;
+  }
+
+  .note-explorer.pytorch-dist-lab[src$="#sharding-only"] {
+    height: 920px;
   }
 }
 

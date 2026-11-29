@@ -65,7 +65,9 @@ Notice that last line: `torch.compile` does not only compile your forward pass �
 
 ## Inside the four-stage `torch.compile` pipeline
 
-When you call a `@torch.compile`-wrapped function for the first time, PyTorch runs your Python bytecode through a four-stage compiler pipeline:
+Why was compiling PyTorch so hard for years? **Python's dynamic freedom broke traditional ahead-of-time static compilers**: any function can mutate types, change tensor shapes, or branch on runtime values, so a static compiler cannot safely fuse kernels without banning half of Python. **TorchDynamo solves this with runtime Guards** — it lazily assumes the shapes, dtypes, and control flow it observes on call 1 are static to unlock full **TorchInductor** kernel fusion, and falls back or recompiles *only* when Python dynamism violates a guard.
+
+When you call a `@torch.compile`-wrapped function for the first time, PyTorch runs your Python bytecode through this four-stage compiler pipeline:
 
 ```text
 Imperative Python bytecode
@@ -430,4 +432,4 @@ Predict each answer on paper before unfolding the reveal.
 
 ---
 
-[← Previous: 12. Online Softmax and Tiled FlashAttention](12%20-%20Online%20Softmax%20and%20Tiled%20FlashAttention.md) · [↑ Course Roadmap](index.md) · [Next: 14. Capstone — Building, Training, and Serving a Modern Mini-Transformer →](14%20-%20Capstone%20-%20Building,%20Training,%20and%20Serving%20a%20Modern%20Mini-Transformer.md)
+[← Previous: 12. Online Softmax and Tiled FlashAttention](12%20-%20Online%20Softmax%20and%20Tiled%20FlashAttention.md) · [↑ Course Roadmap](index.md) · [Next: 14. PyTorch Architecture, the Dispatcher, and Production Debugging →](14%20-%20PyTorch%20Architecture,%20the%20Dispatcher,%20and%20Production%20Debugging.md)

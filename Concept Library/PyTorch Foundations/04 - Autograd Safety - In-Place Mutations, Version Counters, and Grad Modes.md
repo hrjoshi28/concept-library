@@ -196,9 +196,9 @@ Explore `detach()`, `no_grad()`, `inference_mode()`, and live retained-graph RAM
 
 ## Calling backward twice: `retain_graph` and functional `autograd.grad`
 
-By default, calling `loss.backward()` **frees all saved intermediate buffers** immediately after finishing the reverse pass — so calling `loss.backward()` a second time on the same graph raises `RuntimeError: Trying to backward through the graph a second time`.
+Remember the physical memory price of reverse-mode AD from [Chapter 03](03%20-%20How%20Autograd%20Works%20-%20Computation%20Graphs%20and%20Reverse-Mode%20AD.md): saved forward activations can occupy gigabytes of memory. To reclaim that memory as fast as possible during training, calling `loss.backward()` **eagerly frees all saved intermediate buffers** the moment the reverse pass finishes — which is why calling `loss.backward()` a second time on the same graph raises `RuntimeError: Trying to backward through the graph a second time`.
 
-When you genuinely need two backward passes through one shared forward graph (for instance, inspecting separate gradients from two different losses), pass **`retain_graph=True`** on the first pass (and leave `retain_graph=False` on the final pass so memory is freed):
+When you genuinely need two backward passes through one shared forward graph (for instance, inspecting separate gradients from two different losses) before those buffers are freed, pass **`retain_graph=True`** on the first pass (and leave `retain_graph=False` on the final pass so the activations are released):
 
 ```python
 import torch

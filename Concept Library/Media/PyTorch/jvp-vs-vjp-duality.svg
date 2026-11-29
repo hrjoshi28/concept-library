@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="420" viewBox="0 0 880 420" role="img" aria-labelledby="title desc">
+  <title id="title">Forward-Mode JVP versus Reverse-Mode VJP Duality</title>
+  <desc id="desc">Center panel shows the m by n Jacobian matrix J of f from R^n to R^m with one column highlighted in amber for Forward-Mode JVP (J v) and one row highlighted in teal for Reverse-Mode VJP (v^T J). Left panel explains Forward-Mode JVP: O(n) passes (one column per pass), no saved activations, optimal when n is much less than m. Right panel explains Reverse-Mode VJP: O(m) passes (one row per pass), saves forward activations in RAM, optimal for deep learning where m equals 1 scalar loss and n equals 10^9 weights (1 pass instead of 10^9). Bottom strip summarizes composable torch.func transforms (grad, vmap, jacfwd, jacrev, functional_call) uniting PyTorch and JAX.</desc>
+  <defs>
+    <marker id="arr-amber" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 1L6 3.5L0 6" fill="none" stroke="#9b5c1c" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-teal" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 1L6 3.5L0 6" fill="none" stroke="#175c51" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-muted" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 1L6 3.5L0 6" fill="none" stroke="#455d56" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font: 400 24px Georgia, serif; fill: #172e2b; }
+    .subtitle { font: 400 13px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .head-amber { font: 700 13px system-ui, -apple-system, sans-serif; fill: #7c4610; }
+    .head-on { font: 700 13px system-ui, -apple-system, sans-serif; fill: #fffdf7; }
+    .sec-teal { font: 700 13.5px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .lbl { font: 700 11px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .lbl-sm { font: 700 10px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .lbl-teal { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #175c51; }
+    .lbl-amber { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #7c4610; }
+    .lbl-warn { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #a33b35; }
+    .lbl-on { font: 700 10px ui-monospace, Menlo, Consolas, monospace; fill: #fffdf7; }
+    .mono { font: 600 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .mono-muted { font: 500 10px ui-monospace, Menlo, Consolas, monospace; fill: #455d56; }
+    .small { font: 500 10.5px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .pill-k { font: 700 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #175c51; }
+    .pill-v { font: 500 9.5px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .takeaway { font: 600 12px system-ui, -apple-system, sans-serif; fill: #fffdf7; }
+  </style>
+
+  <!-- Theme-neutral parchment canvas -->
+  <rect width="880" height="420" rx="22" fill="#f5f4ee"/>
+
+  <!-- Header -->
+  <text x="28" y="36" class="title">Forward-Mode (JVP) vs. Reverse-Mode (VJP) Duality</text>
+  <text x="28" y="55" class="subtitle">Both project the same m × n Jacobian J — the input/output shape of f: ℝⁿ → ℝᵐ decides which mode wins</text>
+
+  <!-- ==================== LEFT PANEL: FORWARD-MODE (JVP) ==================== -->
+  <rect x="28" y="68" width="268" height="252" rx="12" fill="#fffdf7" stroke="#c8944a" stroke-width="1.3"/>
+  <path d="M28 80 Q28 68 40 68 L284 68 Q296 68 296 80 L296 98 L28 98 Z" fill="#fdf1df"/>
+  <line x1="28" y1="98" x2="296" y2="98" stroke="#c8944a" stroke-width="1"/>
+  <text x="162" y="87.5" class="head-amber" text-anchor="middle">Forward-Mode · JVP (J v)</text>
+
+  <!-- JVP Mini Flow Diagram -->
+  <rect x="40" y="112" width="60" height="42" rx="6" fill="#f5f4ee" stroke="#cad6cd" stroke-width="1.1"/>
+  <text x="70" y="130" class="lbl-sm" text-anchor="middle">x, v</text>
+  <text x="70" y="145" class="mono-muted" text-anchor="middle">∈ ℝⁿ</text>
+
+  <line x1="100" y1="133" x2="117" y2="133" stroke="#9b5c1c" stroke-width="1.6" marker-end="url(#arr-amber)"/>
+
+  <rect x="119" y="112" width="68" height="42" rx="6" fill="#fdf1df" stroke="#c8944a" stroke-width="1.2"/>
+  <text x="153" y="130" class="lbl-amber" text-anchor="middle">f + df</text>
+  <text x="153" y="145" class="mono-muted" text-anchor="middle">1 fwd pass</text>
+
+  <line x1="187" y1="133" x2="204" y2="133" stroke="#9b5c1c" stroke-width="1.6" marker-end="url(#arr-amber)"/>
+
+  <rect x="206" y="112" width="78" height="42" rx="6" fill="#c8944a"/>
+  <text x="245" y="130" class="lbl-on" text-anchor="middle">y, J v</text>
+  <text x="245" y="145" class="lbl-on" text-anchor="middle">1 col ∈ ℝᵐ</text>
+
+  <text x="162" y="170" class="small" text-anchor="middle">Tangent v rides forward alongside primal x</text>
+
+  <line x1="42" y1="181" x2="282" y2="181" stroke="#cad6cd" stroke-width="1"/>
+
+  <!-- JVP Key Metrics -->
+  <text x="42" y="201" class="small">Full J cost:</text>
+  <text x="282" y="201" class="lbl-amber" text-anchor="end">O(n) passes (1 col / pass)</text>
+
+  <text x="42" y="223" class="small">Act. RAM:</text>
+  <text x="282" y="223" class="lbl-teal" text-anchor="end">O(1) · no saved acts</text>
+
+  <text x="42" y="245" class="small">Wins when:</text>
+  <text x="282" y="245" class="lbl-amber" text-anchor="end">n ≪ m (few in → many out)</text>
+
+  <text x="42" y="267" class="small">PyTorch API:</text>
+  <text x="282" y="267" class="mono" text-anchor="end">torch.func.jvp / jacfwd</text>
+
+  <!-- JVP Highlight Box -->
+  <rect x="40" y="280" width="244" height="29" rx="6" fill="#fdf1df" stroke="#c8944a" stroke-width="1"/>
+  <text x="162" y="298.5" class="lbl-amber" text-anchor="middle">Great for ODEs, physics &amp; HVP (jvp∘grad)</text>
+
+  <!-- ==================== CENTER PANEL: m x n JACOBIAN MATRIX J ==================== -->
+  <rect x="310" y="68" width="260" height="252" rx="12" fill="#fffdf7" stroke="#175c51" stroke-width="1.5"/>
+  <text x="440" y="90" class="sec-teal" text-anchor="middle">Jacobian Matrix J  (m × n)</text>
+  <text x="440" y="106" class="mono-muted" text-anchor="middle">Jᵢⱼ = ∂yᵢ / ∂xⱼ   for   f: ℝⁿ → ℝᵐ</text>
+
+  <!-- Top annotation pointing to Column 2 (JVP) -->
+  <text x="425" y="123" class="lbl-amber" text-anchor="middle">JVP sweeps 1 col (J eⱼ)</text>
+
+  <!-- Matrix Grid: 5 cols x 4 rows, x=364..514 (col w=30), y=130..226 (row h=24) -->
+  <!-- Base grid cells -->
+  <g fill="#f5f4ee" stroke="#cad6cd" stroke-width="1">
+    <!-- Row 0 -->
+    <rect x="364" y="130" width="30" height="24" rx="3"/>
+    <rect x="394" y="130" width="30" height="24" rx="3"/>
+    <rect x="424" y="130" width="30" height="24" rx="3"/>
+    <rect x="454" y="130" width="30" height="24" rx="3"/>
+    <rect x="484" y="130" width="30" height="24" rx="3"/>
+    <!-- Row 1 -->
+    <rect x="364" y="154" width="30" height="24" rx="3"/>
+    <rect x="394" y="154" width="30" height="24" rx="3"/>
+    <rect x="424" y="154" width="30" height="24" rx="3"/>
+    <rect x="454" y="154" width="30" height="24" rx="3"/>
+    <rect x="484" y="154" width="30" height="24" rx="3"/>
+    <!-- Row 2 -->
+    <rect x="364" y="178" width="30" height="24" rx="3"/>
+    <rect x="394" y="178" width="30" height="24" rx="3"/>
+    <rect x="424" y="178" width="30" height="24" rx="3"/>
+    <rect x="454" y="178" width="30" height="24" rx="3"/>
+    <rect x="484" y="178" width="30" height="24" rx="3"/>
+    <!-- Row 3 -->
+    <rect x="364" y="202" width="30" height="24" rx="3"/>
+    <rect x="394" y="202" width="30" height="24" rx="3"/>
+    <rect x="424" y="202" width="30" height="24" rx="3"/>
+    <rect x="454" y="202" width="30" height="24" rx="3"/>
+    <rect x="484" y="202" width="30" height="24" rx="3"/>
+  </g>
+
+  <!-- Highlight Column 1 (index 1, x=394..424) for JVP in amber -->
+  <rect x="394" y="130" width="30" height="96" rx="4" fill="#fdf1df" stroke="#c8944a" stroke-width="1.8"/>
+  <!-- Highlight Row 2 (index 2, y=178..202) for VJP in sage/teal -->
+  <rect x="364" y="178" width="150" height="24" rx="4" fill="#d3ece2" stroke="#175c51" stroke-width="1.8"/>
+  <!-- Intersection cell (Row 2, Col 1) -->
+  <rect x="394" y="178" width="30" height="24" rx="3" fill="#175c51"/>
+  <text x="409" y="193.5" class="lbl-on" text-anchor="middle">Jᵢⱼ</text>
+
+  <!-- Column / Row cell glyphs -->
+  <text x="409" y="145.5" class="lbl-amber" text-anchor="middle">∂₀</text>
+  <text x="409" y="169.5" class="lbl-amber" text-anchor="middle">∂₁</text>
+  <text x="409" y="217.5" class="lbl-amber" text-anchor="middle">∂₃</text>
+
+  <text x="379" y="193.5" class="lbl-teal" text-anchor="middle">g₀</text>
+  <text x="439" y="193.5" class="lbl-teal" text-anchor="middle">g₂</text>
+  <text x="469" y="193.5" class="lbl-teal" text-anchor="middle">g₃</text>
+  <text x="499" y="193.5" class="lbl-teal" text-anchor="middle">g₄</text>
+
+  <!-- Axis labels -->
+  <text x="344" y="175" class="lbl-sm" text-anchor="middle">m</text>
+  <text x="344" y="188" class="mono-muted" text-anchor="middle">out</text>
+  <text x="538" y="187" class="lbl-teal" text-anchor="middle">VJP</text>
+  <text x="538" y="199" class="mono-muted" text-anchor="middle">row</text>
+  <text x="439" y="242" class="mono-muted" text-anchor="middle">← n input parameters →</text>
+
+  <!-- Center Duality Box -->
+  <rect x="324" y="253" width="232" height="56" rx="8" fill="#f5f4ee" stroke="#cad6cd" stroke-width="1.1"/>
+  <text x="440" y="271" class="lbl-amber" text-anchor="middle">JVP: right-multiply  J · v  (column)</text>
+  <text x="440" y="287" class="lbl-teal" text-anchor="middle">VJP: left-multiply  vᵀ · J  (row)</text>
+  <text x="440" y="302" class="mono-muted" text-anchor="middle">Never materialize full m × n matrix!</text>
+
+  <!-- ==================== RIGHT PANEL: REVERSE-MODE (VJP) ==================== -->
+  <rect x="584" y="68" width="268" height="252" rx="12" fill="#fffdf7" stroke="#175c51" stroke-width="1.4"/>
+  <path d="M584 80 Q584 68 596 68 L840 68 Q852 68 852 80 L852 98 L584 98 Z" fill="#175c51"/>
+  <text x="718" y="87.5" class="head-on" text-anchor="middle">Reverse-Mode · VJP (vᵀ J)</text>
+
+  <!-- VJP Mini Flow Diagram -->
+  <rect x="596" y="112" width="78" height="42" rx="6" fill="#175c51"/>
+  <text x="635" y="130" class="lbl-on" text-anchor="middle">vᵀ J (∇x)</text>
+  <text x="635" y="145" class="lbl-on" text-anchor="middle">1 row ∈ ℝⁿ</text>
+
+  <line x1="691" y1="139" x2="676" y2="139" stroke="#175c51" stroke-width="1.6" marker-end="url(#arr-teal)"/>
+  <line x1="674" y1="124" x2="690" y2="124" stroke="#455d56" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#arr-muted)"/>
+
+  <rect x="693" y="112" width="68" height="42" rx="6" fill="#d3ece2" stroke="#175c51" stroke-width="1.2"/>
+  <text x="727" y="130" class="lbl-teal" text-anchor="middle">fwd → bwd</text>
+  <text x="727" y="145" class="mono-muted" text-anchor="middle">saves acts</text>
+
+  <line x1="778" y1="139" x2="763" y2="139" stroke="#175c51" stroke-width="1.6" marker-end="url(#arr-teal)"/>
+  <line x1="761" y1="124" x2="777" y2="124" stroke="#455d56" stroke-width="1.2" stroke-dasharray="3 2" marker-end="url(#arr-muted)"/>
+
+  <rect x="780" y="112" width="60" height="42" rx="6" fill="#f5f4ee" stroke="#cad6cd" stroke-width="1.1"/>
+  <text x="810" y="130" class="lbl-sm" text-anchor="middle">L, vᵀ</text>
+  <text x="810" y="145" class="mono-muted" text-anchor="middle">∈ ℝᵐ</text>
+
+  <text x="718" y="170" class="small" text-anchor="middle">Cotangent vᵀ pulls backward via saved tape</text>
+
+  <line x1="598" y1="181" x2="838" y2="181" stroke="#cad6cd" stroke-width="1"/>
+
+  <!-- VJP Key Metrics -->
+  <text x="598" y="201" class="small">Full J cost:</text>
+  <text x="838" y="201" class="lbl-teal" text-anchor="end">O(m) passes (1 row / pass)</text>
+
+  <text x="598" y="223" class="small">Act. RAM:</text>
+  <text x="838" y="223" class="lbl-warn" text-anchor="end">O(depth) · saves fwd acts</text>
+
+  <text x="598" y="245" class="small">Wins when:</text>
+  <text x="838" y="245" class="lbl-teal" text-anchor="end">m ≪ n (1 loss, huge net)</text>
+
+  <text x="598" y="267" class="small">PyTorch API:</text>
+  <text x="838" y="267" class="mono" text-anchor="end">autograd / vjp / jacrev</text>
+
+  <!-- DL Killer Callout -->
+  <rect x="596" y="280" width="244" height="29" rx="6" fill="#d3ece2" stroke="#175c51" stroke-width="1.2"/>
+  <text x="718" y="298.5" class="lbl-teal" text-anchor="middle">DL: m=1, n=10⁹ → 1 pass vs. 10⁹!</text>
+
+  <!-- ==================== TORCH.FUNC COMPOSABLE TRANSFORMS STRIP ==================== -->
+  <rect x="28" y="330" width="824" height="46" rx="10" fill="#fffdf7" stroke="#228073" stroke-width="1.2"/>
+  <text x="42" y="350" class="lbl-teal">torch.func</text>
+  <text x="42" y="365" class="pill-v">PyTorch ↔ JAX</text>
+
+  <!-- 5 Transform Pills -->
+  <rect x="130" y="338" width="114" height="30" rx="6" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="187" y="351.5" class="pill-k" text-anchor="middle">grad</text>
+  <text x="187" y="363.5" class="pill-v" text-anchor="middle">scalar VJP</text>
+
+  <rect x="252" y="338" width="132" height="30" rx="6" fill="#e5f2ec" stroke="#228073" stroke-width="1"/>
+  <text x="318" y="351.5" class="pill-k" text-anchor="middle">vmap</text>
+  <text x="318" y="363.5" class="pill-v" text-anchor="middle">auto-vectorize batch</text>
+
+  <rect x="392" y="338" width="128" height="30" rx="6" fill="#fdf1df" stroke="#c8944a" stroke-width="1"/>
+  <text x="456" y="351.5" class="lbl-amber" text-anchor="middle">jacfwd</text>
+  <text x="456" y="363.5" class="pill-v" text-anchor="middle">vmap over JVP cols</text>
+
+  <rect x="528" y="338" width="128" height="30" rx="6" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="592" y="351.5" class="pill-k" text-anchor="middle">jacrev</text>
+  <text x="592" y="363.5" class="pill-v" text-anchor="middle">vmap over VJP rows</text>
+
+  <rect x="664" y="338" width="176" height="30" rx="6" fill="#f5f4ee" stroke="#175c51" stroke-width="1.1"/>
+  <text x="752" y="351.5" class="pill-k" text-anchor="middle">functional_call</text>
+  <text x="752" y="363.5" class="pill-v" text-anchor="middle">stateless nn.Module params</text>
+
+  <!-- ==================== BOTTOM TAKEAWAY STRIP ==================== -->
+  <rect x="28" y="386" width="824" height="24" rx="8" fill="#175c51"/>
+  <text x="440" y="402" class="takeaway" text-anchor="middle">Compose freely: vmap(grad(f)) for per-sample grads, jacfwd(jacrev(f)) for Hessians — pure functional autodiff</text>
+</svg>

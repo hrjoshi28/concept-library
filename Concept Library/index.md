@@ -23,16 +23,16 @@ Build NumPy from first principles — one concept at a time, with zero skipped p
 
 ## PyTorch foundations
 
-[**PyTorch Foundations — 14-Chapter Sequential Track**](PyTorch%20Foundations/index.md)
+[**PyTorch Foundations — 17-Chapter Sequential Track**](PyTorch%20Foundations/index.md)
 
-Build PyTorch from computational first principles — bridging cleanly from NumPy into `UntypedStorage`, reverse-mode autograd, `nn.Module`, mixed precision, FlashAttention, GQA KV-Cache, and `torch.compile`, with interactive visual labs. [Start at Chapter 01 →](PyTorch%20Foundations/01%20-%20From%20NumPy%20to%20PyTorch%20Tensors.md)
+Build PyTorch from computational first principles — bridging cleanly from NumPy into `UntypedStorage`, reverse-mode autograd, `nn.Module`, mixed precision, FlashAttention, GQA KV-Cache, `torch.compile`, the `c10::Dispatcher`, `torch.func`, and distributed FSDP2/TP scaling, with interactive visual labs. [Start at Chapter 01 →](PyTorch%20Foundations/01%20-%20From%20NumPy%20to%20PyTorch%20Tensors.md)
 
 | Stage | Chapters | What you internalize |
 | --- | --- | --- |
 | **I. Tensors, Storage & Autograd** | 01–04 | NumPy→PyTorch bridge & tensor puzzles, `UntypedStorage` & element strides, reverse-mode DAGs & raw SGD, `_version` counters & grad modes |
 | **II. Modules, Custom Autograd & Training** | 05–08 | `nn.Module` lifecycle, Inverted Dropout & `SwiGLU`, custom `autograd.Function` (RMSNorm) & `gradcheck`, canonical training loop & uneven grad accumulation, `DataLoader` & collation |
 | **III. Hardware, Memory & LLM Primitives** | 09–12 | Async CPU/GPU/MPS execution, 4-bucket VRAM accounting, AMP & checkpointing, RoPE & GQA KV-Cache, Online Tiled FlashAttention |
-| **IV. Compilation, Profiling & Synthesis** | 13–14 | `torch.compile` (Dynamo/Inductor), graph breaks & `torch.profiler`, and an end-to-end mini-Transformer training & streaming-decode capstone |
+| **IV. Compilation, Architecture & Scaling** | 13–17 | `torch.compile` & `torch.profiler`, `c10::Dispatcher` / `meta` / safe checkpoints & `NaN` forensics, JVP vs VJP & `torch.func`, Distributed Collectives / FSDP2 / Megatron TP, and an end-to-end mini-Transformer capstone |
 
 ## Coding prep
 

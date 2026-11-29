@@ -10,20 +10,20 @@ tags:
   - tensors
   - autograd
   - systems
-description: A sequential 14-chapter course that builds PyTorch from first principles — from Storage, Strides, and Reverse-Mode Autograd to nn.Module, Mixed Precision, FlashAttention, GQA KV-Cache, and torch.compile.
+description: A sequential 17-chapter course that builds PyTorch from first principles — from Storage, Strides, and Reverse-Mode Autograd to nn.Module, Mixed Precision, FlashAttention, GQA KV-Cache, torch.compile, the Dispatcher, torch.func, and Distributed FSDP2/TP Scaling.
 publish: true
 ---
 
 > [!abstract] Central idea
-> PyTorch is not a bag of magic neural-network layers — it is a small stack of transparent mechanisms: strided `UntypedStorage` buffers, a dynamic reverse-mode autograd DAG, `nn.Module` parameter trees, explicit memory-hierarchy management, and graph compilation. Once you build each layer one mental model at a time, you can debug any training crash and implement modern LLM primitives from scratch.
+> PyTorch is not a bag of magic neural-network layers — it is a small stack of transparent mechanisms: strided `UntypedStorage` buffers, a dynamic reverse-mode autograd DAG, `nn.Module` parameter trees, explicit memory-hierarchy management, graph compilation, a key-peeling `c10::Dispatcher`, composable `torch.func` transforms, and four symmetric distributed collectives. Once you build each layer one mental model at a time, you can debug any training crash and implement or scale modern LLM primitives from scratch.
 
 ## How to read this track
 
-This course assumes you have completed [**NumPy Foundations**](../Tensor%20Foundations/index.md) (shapes, dtypes, views, broadcasting, reductions, masking, fancy indexing, `@`, and strides) and is designed to be read **in order from Chapter 01 to Chapter 14**. Every chapter introduces one core PyTorch mental model and uses **only** concepts already taught earlier — zero surprise syntax, zero forward references.
+This course assumes you have completed [**NumPy Foundations**](../Tensor%20Foundations/index.md) (shapes, dtypes, views, broadcasting, reductions, masking, fancy indexing, `@`, and strides) and is designed to be read **in order from Chapter 01 to Chapter 17**. Every chapter introduces one core PyTorch mental model and uses **only** concepts already taught earlier — zero surprise syntax, zero forward references.
 
 - **Predict before revealing.** Every chapter closes with self-contained exercises with collapsed answers. Write down your predicted shape, contiguity, gradient, or memory footprint before opening the reveal.
 - **Verify invariants, not just numbers.** Check `dtype`, `device`, `is_leaf`, `is_contiguous()`, `_version`, and gradient flow as habits — they catch silent PyTorch bugs before they burn GPU hours.
-- **Explore the interactive labs.** Chapters 02, 03, 04, 10, and 12 embed bespoke interactive visual labs (Storage & Strides, `_version` Crash Simulator, Diamond-DAG Autograd Stepper, Grad Modes & Graph-Leak Lab, 4-Bucket Training Memory / AMP / Checkpointing Explorer, and Online Tiled Softmax Visualizer).
+- **Explore the interactive labs.** Chapters 02, 03, 04, 10, 12, and 16 embed bespoke interactive visual labs (Storage & Strides, `_version` Crash Simulator, Diamond-DAG Autograd Stepper, Grad Modes & Graph-Leak Lab, 4-Bucket Training Memory / AMP / Checkpointing Explorer, Online Tiled Softmax Visualizer, and Distributed Collectives & DDP vs FSDP Memory Calculator).
 
 ---
 
@@ -59,13 +59,16 @@ Understand asynchronous accelerator queues, account for every byte of training V
 | [**11. Attention Internals — RoPE, GQA, and Compact KV-Caching**](11%20-%20Attention%20Internals%20-%20RoPE,%20GQA,%20and%20Compact%20KV-Caching.md) | Half-split **RoPE** (norm preservation, relative-position invariance, `base=500000`), **GQA** (`repeat_interleave` & zero-copy `.expand()`), compact `(B, Hkv, Tk, D)` **KV-Cache**, and offset-aware causal masks for prefill, 1-token streaming, and chunked decode. |
 | [**12. Online Softmax and Tiled FlashAttention**](12%20-%20Online%20Softmax%20and%20Tiled%20FlashAttention.md) | Breaking the $O(T^2)$ HBM bandwidth wall with KV-tiled Online Safe Softmax `(m, l, acc, alpha)`, per-tile causal masks, live `TorchDispatchMode` memory auditing, and production `F.scaled_dot_product_attention`. |
 
-### Stage IV — Compilation, Profiling & Synthesis
-Step from eager execution to graph-level compilation and profiling, then compose every single chapter into one runnable modern mini-Transformer.
+### Stage IV — Compilation, Systems Architecture & Scaling
+Step from eager execution to graph compilation, trace the `c10::Dispatcher` and production debugging workflows, master forward-mode vs reverse-mode AD with `torch.func`, scale beyond one GPU with collectives/FSDP2/TP, and compose the entire stack into one runnable modern mini-Transformer.
 
 | Chapter | Core mental model |
 | --- | --- |
 | [**13. `torch.compile`, Graph Breaks, and Profiling**](13%20-%20torch.compile,%20Graph%20Breaks,%20and%20Profiling.md) | TorchDynamo FX graph capture, AOTAutograd, TorchInductor kernel fusion, diagnosing graph breaks (`_dynamo.explain`, `fullgraph=True`), dynamic shapes, and `torch.profiler`. |
-| [**14. Capstone — Building, Training, and Serving a Modern Mini-Transformer**](14%20-%20Capstone%20-%20Building,%20Training,%20and%20Serving%20a%20Modern%20Mini-Transformer.md) | End-to-end mini-Llama block (`RMSNormFunction`, `RoPE`, `GQA` + KV-Cache, `SwiGLU`), full training & streaming-decode harness (`DataLoader`, `AdamW`, micro-batch accumulation, `autocast`, `checkpoint`, `torch.compile`), cheat sheet, and mastery self-test. |
+| [**14. PyTorch Architecture, the Dispatcher, and Production Debugging**](14%20-%20PyTorch%20Architecture,%20the%20Dispatcher,%20and%20Production%20Debugging.md) | Key-peeling `c10::Dispatcher` & `DispatchKeySet` ($N \times M \to N + M$), `pytorch/pytorch` repo map, zero-byte `device="meta"` dry runs, safe `weights_only=True` resumable checkpoints, and `NaN` forensics (`set_detect_anomaly`). |
+| [**15. Forward-Mode vs Reverse-Mode AD and `torch.func`**](15%20-%20Forward-Mode%20vs%20Reverse-Mode%20AD%20and%20torch.func.md) | Jacobian duality: Forward-mode JVP column sweeps ($O(n)$, zero tape) vs Reverse-mode VJP row sweeps ($O(m)$), `jacfwd` vs `jacrev`, loop-free per-sample gradients via `functional_call` + `vmap(grad)`, and $O(1)$ HvPs. |
+| [**16. Distributed Collectives and Scaling Beyond One GPU**](16%20-%20Distributed%20Collectives%20and%20Scaling%20Beyond%20One%20GPU.md) | Four collectives (`Broadcast`, `AllReduce`, `ReduceScatter`, `AllGather`), the golden identity `AllReduce == ReduceScatter + AllGather`, DDP (`16Ψ`, `2Ψ`) vs FSDP2 (`16Ψ/N`, `3Ψ`) with `fully_shard`/`DTensor`, and Megatron Column+Row Tensor Parallelism. |
+| [**17. Capstone — Building, Training, and Serving a Modern Mini-Transformer**](17%20-%20Capstone%20-%20Building,%20Training,%20and%20Serving%20a%20Modern%20Mini-Transformer.md) | End-to-end mini-Llama block (`RMSNormFunction`, `RoPE`, `GQA` + KV-Cache, `SwiGLU`), full training & streaming-decode harness (`DataLoader`, `AdamW`, micro-batch accumulation, `autocast`, `checkpoint`, `torch.compile`), 16-chapter cheat sheet, and mastery self-test. |
 
 ---
 

@@ -155,7 +155,7 @@ The same stride-reordering rule generalizes beyond 2D `.T`: calling **`x.permute
 
 Both `.view(...)` and `.reshape(...)` reinterpret a tensor's shape without changing the logical sequence of elements, but they make **opposite contracts** about copying:
 
-- **`.view(new_shape)` guarantees ZERO-COPY.** It *refuses* to allocate new memory — if the requested shape cannot be expressed as a stride edit on the existing storage (e.g., flattening transposed `x.T`), it raises `RuntimeError` immediately.
+- **`.view(new_shape)` guarantees ZERO-COPY.** Because each axis in a `Tensor` header holds **only one constant stride**, merging non-contiguous axes into one axis is algebraically impossible whenever stepping through the merged axis requires different jumps (e.g., flattening transposed `x.T` with stride `(1, 6)` jumps `+6` within a row and `-17` across rows!). `.view()` refuses to allocate new memory and raises `RuntimeError` immediately.
 - **`.reshape(new_shape)` guarantees SUCCESS.** It returns a zero-copy view whenever possible (just like `.view()`), and silently allocates a `.contiguous()` copy only when the strides cannot support a view.
 
 ```python
@@ -215,6 +215,9 @@ except RuntimeError as e:
     print("Blocked:", e)
 # Blocked: unsupported operation: more than one element of the written-to tensor refers to a single memory location. Please clone() the tensor before performing the operation.
 ```
+
+> [!important] Forward causal link to Autograd ([Chapter 04](04%20-%20Autograd%20Safety%20-%20In-Place%20Mutations,%20Version%20Counters,%20and%20Grad%20Modes.md))
+> Keep this shared-`UntypedStorage` model in your back pocket: once autograd begins saving tensors for `.backward()`, mutating **any** zero-copy view (`.T`, slice, or `.detach()`) modifies the underlying storage and bumps the base tensor's `_version` counter too — causing silent-looking view edits to crash `.backward()` later!
 
 > [!example]- Unfold: Bonus zero-copy diagonal with `as_strided`
 > Remember Puzzle 2 from Chapter 01 (extracting the diagonal of an $n \times n$ matrix)? Moving from `(i, i)` to `(i+1, i+1)` advances `+1` row and `+1` column, which is **`A.stride(0) + A.stride(1)` elements** in `UntypedStorage`!

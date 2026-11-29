@@ -30,7 +30,7 @@ Most real-world PyTorch failures are not syntax errors — they are **silent bug
 For $C$-class classification (and next-token prediction in language models), PyTorch's workhorse is **`torch.nn.functional.cross_entropy`** (or its module wrapper `nn.CrossEntropyLoss`).
 
 Three rules prevent 95% of cross-entropy bugs:
-1. **Pass raw, unnormalized logits — NEVER apply `softmax` or `log_softmax` first!** Internally, `F.cross_entropy` fuses the numerically stable log-sum-exp trick (`log_softmax`) with negative log-likelihood in one pass. Passing probabilities after `softmax` computes the *softmax of a softmax* and destroys gradients.
+1. **Pass raw, unnormalized logits — NEVER apply `softmax` or `log_softmax` first!** Why does PyTorch fuse them? Computing `log(softmax(z))` in two separate steps breaks numerically at both extremes: a large logit overflows `exp(100) → inf` (yielding `inf / inf = NaN`), while a very negative logit underflows `softmax → 0.0` and explodes `log(0.0) → -inf`. Internally, `F.cross_entropy` fuses the max-shifted log-sum-exp trick (`log_softmax`) directly with negative log-likelihood in one stable pass — so passing probabilities after `softmax` computes the *softmax of a softmax* and destroys gradients.
 2. **Targets are `torch.int64` (`long`) class indices**, not one-hot vectors (shape `(N,)` for logits `(N, C)`).
 3. **Know `reduction` and `ignore_index`**:
    - `reduction="mean"` (default) divides by the number of non-ignored examples.
@@ -123,7 +123,7 @@ Remember Chapter 03: `.backward()` **accumulates (`+=`)** into `p.grad`. Calling
 
 Two small guardrails stabilize nearly every deep-learning training run:
 
-1. **Gradient clipping (`nn.utils.clip_grad_norm_`)**: computed **after `.backward()` and before `optimizer.step()`**. It computes the single global L2 norm across all parameters; if it exceeds `max_norm`, every gradient is scaled by the *same* ratio $\frac{\text{max\_norm}}{\|\mathbf{g}\|_2}$ so the update direction stays intact while preventing exploding spikes.
+1. **Gradient clipping (`nn.utils.clip_grad_norm_`)**: computed **after `.backward()` and before `optimizer.step()`**. Why rescale by a single global L2 norm instead of clamping each coordinate independently (`clip_grad_value_`)? Per-element clamping distorts the direction of the gradient vector, whereas multiplying every parameter's gradient by the same scalar $\frac{\text{max\_norm}}{\|\mathbf{g}\|_2}$ shrinks the step size on exploding loss cliffs while keeping the **exact steepest-descent direction** intact.
 2. **Learning rate schedulers (`torch.optim.lr_scheduler`)**: adjust `group["lr"]` over time — for example, `CosineAnnealingLR` smoothly decays the learning rate along a cosine curve from `lr` down to `eta_min`. Always call **`scheduler.step()` after `optimizer.step()`**.
 
 ```python
@@ -237,7 +237,9 @@ Every single invariant is verified mechanically — zero guesswork.
 
 Suppose your model needs an effective batch size of $N = 30$ (or $N = 1024$ in LLM training), but your hardware can only fit micro-batches of size $\le 8$ in memory at once.
 
-Because `.backward()` **sums (`+=`)** gradients into `p.grad`, you can split `(X, y)` into `accum_steps` smaller micro-batches, run `forward + backward` on each micro-batch (freeing its activations immediately after `.backward()`!), and call **`optimizer.step()` once** at the end.
+Why does splitting a batch of size $N$ into $K$ micro-batches slash peak memory by $\approx K\times$ while producing the **exact same weight update**? Two invariants you already proved combine directly:
+1. **[Chapter 04](04%20-%20Autograd%20Safety%20-%20In-Place%20Mutations,%20Version%20Counters,%20and%20Grad%20Modes.md)'s eager graph freeing:** calling `.backward()` on micro-batch $k$ immediately frees its saved forward activations (the dynamic activation memory we account for in [Chapter 10](10%20-%20Mixed%20Precision,%20Training%20Memory%20Accounting,%20and%20Checkpointing.md)) *before* micro-batch $k+1$ runs!
+2. **[Chapter 03](03%20-%20How%20Autograd%20Works%20-%20Computation%20Graphs%20and%20Reverse-Mode%20AD.md)'s `+=` accumulation:** every micro-batch sums its gradients into the same fixed-size `p.grad` buffer, so you call **`optimizer.step()` once** at the end after all $K$ chunks finish.
 
 ### The uneven last-chunk trap (`N = 30, accum_steps = 4`)
 

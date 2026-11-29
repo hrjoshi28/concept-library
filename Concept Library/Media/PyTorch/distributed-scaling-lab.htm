@@ -1,0 +1,986 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PyTorch Distributed Collectives &amp; FSDP Scaling Lab</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #175c51;
+    --on: #fffdf7;
+    --error: #a33b35;
+    --warn-bg: #faeae8;
+    --warn-line: #d48983;
+    --warn-ink: #8c2f2a;
+    --amber-bg: #fdf1df;
+    --amber-line: #c8944a;
+    --amber-ink: #7c4610;
+    --code-bg: #eef2ec;
+    --badge-bg: rgba(23, 92, 81, 0.10);
+    /* Shard / Bucket palette */
+    --s0-bg: #d3ece2; --s0-solid: #175c51; --s0-bd: #175c51; --s0-ink: #172e2b;
+    --s1-bg: #e2f1eb; --s1-solid: #3a8b7d; --s1-bd: #3a8b7d; --s1-ink: #172e2b;
+    --s2-bg: #fdf1df; --s2-solid: #c8944a; --s2-bd: #c8944a; --s2-ink: #7c4610;
+    --s3-bg: #faeae8; --s3-solid: #a33b35; --s3-bd: #d48983; --s3-ink: #8c2f2a;
+    --c-w: #175c51;
+    --c-g: #3a8b7d;
+    --c-o: #c8944a;
+    font: 14.5px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #a7e1cf;
+    --on: #132b25;
+    --error: #f8aca5;
+    --warn-bg: rgba(248, 172, 165, 0.14);
+    --warn-line: #a85c56;
+    --warn-ink: #f8aca5;
+    --amber-bg: rgba(226, 178, 102, 0.14);
+    --amber-line: #b0803f;
+    --amber-ink: #f2cf91;
+    --code-bg: #15211f;
+    --badge-bg: rgba(167, 225, 207, 0.14);
+    --s0-bg: rgba(47, 139, 122, 0.24); --s0-solid: #2f8b7a; --s0-bd: #56ad9c; --s0-ink: #e7f2ec;
+    --s1-bg: rgba(86, 173, 156, 0.20); --s1-solid: #479e8d; --s1-bd: #6fc2b2; --s1-ink: #e7f2ec;
+    --s2-bg: rgba(212, 156, 79, 0.22); --s2-solid: #c48b3c; --s2-bd: #d49c4f; --s2-ink: #f5dca9;
+    --s3-bg: rgba(201, 98, 90, 0.22);  --s3-solid: #b8534b; --s3-bd: #d67a73; --s3-ink: #f8aca5;
+    --c-w: #2f8b7a;
+    --c-g: #56ad9c;
+    --c-o: #d49c4f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #192725;
+      --tile: #233331;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #2d5148;
+      --accent: #a7e1cf;
+      --on: #132b25;
+      --error: #f8aca5;
+      --warn-bg: rgba(248, 172, 165, 0.14);
+      --warn-line: #a85c56;
+      --warn-ink: #f8aca5;
+      --amber-bg: rgba(226, 178, 102, 0.14);
+      --amber-line: #b0803f;
+      --amber-ink: #f2cf91;
+      --code-bg: #15211f;
+      --badge-bg: rgba(167, 225, 207, 0.14);
+      --s0-bg: rgba(47, 139, 122, 0.24); --s0-solid: #2f8b7a; --s0-bd: #56ad9c; --s0-ink: #e7f2ec;
+      --s1-bg: rgba(86, 173, 156, 0.20); --s1-solid: #479e8d; --s1-bd: #6fc2b2; --s1-ink: #e7f2ec;
+      --s2-bg: rgba(212, 156, 79, 0.22); --s2-solid: #c48b3c; --s2-bd: #d49c4f; --s2-ink: #f5dca9;
+      --s3-bg: rgba(201, 98, 90, 0.22);  --s3-solid: #b8534b; --s3-bd: #d67a73; --s3-ink: #f8aca5;
+      --c-w: #2f8b7a;
+      --c-g: #56ad9c;
+      --c-o: #d49c4f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: transparent; }
+  main {
+    padding: clamp(.7rem, 2.4vw, 1.2rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  .lab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .35rem .75rem;
+  }
+  .lab-badge {
+    display: none;
+    align-items: center;
+    padding: .18rem .55rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    font: 600 .74rem/1.3 system-ui, sans-serif;
+    letter-spacing: .02em;
+  }
+  main[data-focused="true"] .lab-badge { display: inline-flex; }
+  main[data-focused="true"] nav#tabs { display: none; }
+  h1 { font: 400 clamp(1.28rem, 3.4vw, 1.68rem)/1.12 Georgia, serif; margin: 0; }
+  .subtitle { margin: .24rem 0 .44rem; color: var(--muted); font-size: .88rem; }
+  nav#tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem .45rem;
+    margin: .4rem 0 .65rem;
+    padding-bottom: .5rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .controls-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .75rem;
+    margin: .32rem 0 .55rem;
+  }
+  .ctrl-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .28rem;
+  }
+  .group-label {
+    font-size: .71rem;
+    font-weight: 700;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-right: .12rem;
+  }
+  button {
+    min-height: 1.9rem;
+    font: inherit;
+    font-size: .8rem;
+    color: var(--ink);
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .18rem .5rem;
+    cursor: pointer;
+    transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ==================== TAB 1: COLLECTIVES ANIMATOR ==================== */
+  .stage-box {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .65rem;
+    padding: .55rem .68rem;
+    margin-bottom: .52rem;
+  }
+  .stage-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .3rem .6rem;
+    margin-bottom: .45rem;
+  }
+  .stage-title { font: 700 .9rem system-ui, sans-serif; color: var(--accent); }
+  .phase-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: .15rem .52rem;
+    border-radius: 999px;
+    font: 700 .73rem ui-monospace, Menlo, monospace;
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-line);
+    color: var(--amber-ink);
+  }
+  .phase-pill.done {
+    background: var(--active);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .gpu-grid {
+    display: flex;
+    flex-direction: column;
+    gap: .36rem;
+  }
+  .gpu-row {
+    display: grid;
+    grid-template-columns: 3.7rem 1fr 12.2rem;
+    align-items: center;
+    gap: .48rem;
+    padding: .3rem .42rem;
+    border-radius: .48rem;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    transition: border-color .18s ease;
+  }
+  .gpu-row.comm-active { border-color: var(--amber-line); }
+  .gpu-lbl { font: 700 .8rem ui-monospace, Menlo, monospace; color: var(--ink); }
+  .shard-slots {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .3rem;
+  }
+  .shard {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.3rem;
+    padding: .14rem .22rem;
+    border-radius: .38rem;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    border: 1.4px solid transparent;
+    transition: transform .18s ease, background-color .18s ease, border-color .18s ease, opacity .18s ease;
+  }
+  .shard .s-tag { font-size: .65rem; font-weight: 600; opacity: .85; line-height: 1.1; }
+  .shard .s-val { font-size: .82rem; font-weight: 700; line-height: 1.2; }
+  .shard.empty {
+    background: transparent;
+    border: 1.2px dashed var(--line);
+    color: var(--muted);
+    opacity: .6;
+  }
+  .shard.s0.soft { background: var(--s0-bg); border-color: var(--s0-bd); color: var(--s0-ink); }
+  .shard.s1.soft { background: var(--s1-bg); border-color: var(--s1-bd); color: var(--s1-ink); }
+  .shard.s2.soft { background: var(--s2-bg); border-color: var(--s2-bd); color: var(--s2-ink); }
+  .shard.s3.soft { background: var(--s3-bg); border-color: var(--s3-bd); color: var(--s3-ink); }
+  .shard.s0.solid { background: var(--s0-solid); border-color: var(--s0-solid); color: #fffdf7; }
+  .shard.s1.solid { background: var(--s1-solid); border-color: var(--s1-solid); color: #fffdf7; }
+  .shard.s2.solid { background: var(--s2-solid); border-color: var(--s2-solid); color: #fffdf7; }
+  .shard.s3.solid { background: var(--s3-solid); border-color: var(--s3-solid); color: #fffdf7; }
+  .shard.pulse {
+    transform: translateY(-1px);
+    box-shadow: 0 0 0 2px var(--amber-line);
+  }
+  .gpu-flow {
+    font: 600 .72rem/1.3 ui-monospace, Menlo, monospace;
+    color: var(--muted);
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .gpu-row.comm-active .gpu-flow { color: var(--amber-ink); }
+
+  /* ==================== TAB 2: MEMORY & COMM CALCULATOR ==================== */
+  .vram-box {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .65rem;
+    padding: .58rem .7rem;
+    margin-bottom: .52rem;
+  }
+  .vram-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .35rem .6rem;
+    margin-bottom: .45rem;
+  }
+  .vram-total { font: 700 1.02rem ui-monospace, Menlo, monospace; color: var(--ink); }
+  .fit-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: .18rem .58rem;
+    border-radius: 999px;
+    font: 700 .76rem ui-monospace, Menlo, monospace;
+  }
+  .fit-badge.ok {
+    background: var(--active);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+  }
+  .fit-badge.oom {
+    background: var(--warn-bg);
+    border: 1px solid var(--warn-line);
+    color: var(--warn-ink);
+  }
+  .cap-wrap {
+    position: relative;
+    padding-top: 1.25rem;
+    margin-bottom: .35rem;
+  }
+  .cap-track {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 2.05rem;
+    border-radius: .45rem;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    background: var(--paper);
+  }
+  .sseg {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fffdf7;
+    font: 700 .72rem ui-monospace, Menlo, monospace;
+    overflow: hidden;
+    white-space: nowrap;
+    transition: width .2s ease;
+  }
+  .sseg.w { background: var(--c-w); }
+  .sseg.g { background: var(--c-g); }
+  .sseg.o { background: var(--c-o); }
+  .h100-line {
+    position: absolute;
+    top: 1.05rem;
+    bottom: -.18rem;
+    width: 0;
+    border-left: 2.2px dashed var(--error);
+    pointer-events: none;
+    z-index: 3;
+    transition: left .2s ease;
+  }
+  .h100-line.ok { border-left-color: var(--accent); }
+  .h100-tag {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    font: 700 .7rem ui-monospace, Menlo, monospace;
+    color: var(--error);
+    white-space: nowrap;
+    transition: left .2s ease;
+  }
+  .h100-tag.ok { color: var(--accent); }
+  .h100-tag.align-right { transform: translateX(-100%); }
+  .h100-tag.align-left { transform: translateX(0%); }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem .85rem;
+    margin-top: .38rem;
+    font-size: .77rem;
+    color: var(--muted);
+  }
+  .leg-item { display: inline-flex; align-items: center; gap: .3rem; }
+  .dot { width: .66rem; height: .66rem; border-radius: .18rem; display: inline-block; }
+
+  /* ==================== SHARED KPI & OUTPUT ==================== */
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .42rem;
+    margin-bottom: .5rem;
+  }
+  .kpi-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .4rem .52rem;
+  }
+  .kpi-card.ok { background: var(--active); border-color: var(--accent); }
+  .kpi-card.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .kpi-card.amber { background: var(--amber-bg); border-color: var(--amber-line); }
+  .kpi-k { font-size: .67rem; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+  .kpi-v { font: 700 .9rem/1.22 ui-monospace, Menlo, monospace; color: var(--ink); margin-top: .08rem; }
+  .kpi-card.ok .kpi-v { color: var(--accent); }
+  .kpi-card.warn .kpi-v { color: var(--warn-ink); }
+  .kpi-card.amber .kpi-v { color: var(--amber-ink); }
+  .kpi-s { font-size: .71rem; color: var(--muted); margin-top: .08rem; }
+
+  .out {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: .79rem/1.44 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: .46rem .6rem;
+    border-radius: .5rem;
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .out.warn {
+    background: var(--warn-bg);
+    border-color: var(--warn-line);
+    color: var(--warn-ink);
+  }
+
+  @media (max-width: 660px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .gpu-row { grid-template-columns: 3.3rem 1fr; }
+    .gpu-flow { grid-column: 1 / -1; text-align: left; }
+  }
+</style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
+<main id="lab-root">
+  <div class="lab-header">
+    <h1 id="lab-title">PyTorch distributed collectives &amp; FSDP scaling lab</h1>
+    <span class="lab-badge" id="lab-badge"></span>
+  </div>
+  <p class="subtitle" id="lab-subtitle">Step through multi-GPU NCCL collectives with concrete shard values, and calculate DDP vs. ZeRO / FSDP VRAM and communication volume.</p>
+  <nav aria-label="Choose lab section" id="tabs"></nav>
+  <section id="panel"></section>
+</main>
+<script>
+"use strict";
+
+const rootMain = document.querySelector("#lab-root");
+const labTitle = document.querySelector("#lab-title");
+const labBadge = document.querySelector("#lab-badge");
+const labSubtitle = document.querySelector("#lab-subtitle");
+const tabsNav = document.querySelector("#tabs");
+const panel = document.querySelector("#panel");
+
+function el(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  if (text !== "") node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function btn(text, onClick) {
+  const node = el("button", text);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+/* ==================== TAB 1: COLLECTIVES ANIMATOR ==================== */
+const GPU_ROWS = [
+  { name: "GPU 0", sym: "a", vals: [1, 2, 3, 4] },
+  { name: "GPU 1", sym: "b", vals: [5, 1, 2, 0] },
+  { name: "GPU 2", sym: "c", vals: [2, 4, 1, 3] },
+  { name: "GPU 3", sym: "d", vals: [0, 3, 4, 1] },
+];
+const SUMS = [0, 1, 2, 3].map(j => GPU_ROWS.reduce((acc, g) => acc + g.vals[j], 0)); // [8, 10, 10, 8]
+
+const COLLECTIVES = {
+  broadcast: {
+    label: "Broadcast",
+    api: "dist.broadcast(t, src=0)",
+    vol: "Ψ (rank 0 → all)",
+    stepLabels: ["1. Before", "2. Communicate", "3. After"],
+    summary: [
+      "Initial state: Only GPU 0 holds the initialized weights [1, 2, 3, 4]; GPUs 1–3 are uninitialized.",
+      "Communicate: GPU 0 fans out [a0=1, a1=2, a2=3, a3=4] via ring/tree broadcast to GPUs 1, 2, and 3.",
+      "After: All 4 GPUs hold identical weights [1, 2, 3, 4] — DDP calls this once at startup so replicas stay in sync.",
+    ],
+  },
+  allreduce: {
+    label: "AllReduce",
+    api: "dist.all_reduce(g, SUM)",
+    vol: "2Ψ (ring: 2·(N−1)/N·Ψ)",
+    stepLabels: ["1. Before", "2. Communicate", "3. After"],
+    summary: [
+      "Initial state: Each GPU computed local gradients on its own micro-batch ([a0..a3] through [d0..d3]).",
+      "Communicate: Ring AllReduce sums each shard across all 4 ranks (e.g. Σ0 = 1+5+2+0 = 8, Σ1 = 2+1+4+3 = 10) and circulates the sums.",
+      "After: Every GPU holds the exact global gradient sum [Σ0=8, Σ1=10, Σ2=10, Σ3=8] — DDP's single backward collective.",
+    ],
+  },
+  reducescatter: {
+    label: "ReduceScatter",
+    api: "dist.reduce_scatter_tensor(...)",
+    vol: "Ψ (ring: (N−1)/N·Ψ)",
+    stepLabels: ["1. Before", "2. Communicate", "3. After"],
+    summary: [
+      "Initial state: Every GPU holds a full 4-shard gradient vector from backward ([a0..a3]..[d0..d3]).",
+      "Communicate: Each column k routes to GPU k and reduces in-flight (GPU 0 sums col 0 → 8; GPU 1 sums col 1 → 10; etc.).",
+      "After: Each GPU owns ONLY its 1/N reduced shard (GPU 0 → Σ0=8, GPU 1 → Σ1=10, GPU 2 → Σ2=10, GPU 3 → Σ3=8). Half the volume of AllReduce!",
+    ],
+  },
+  allgather: {
+    label: "AllGather",
+    api: "dist.all_gather_into_tensor(...)",
+    vol: "Ψ (ring: (N−1)/N·Ψ)",
+    stepLabels: ["1. Before", "2. Communicate", "3. After"],
+    summary: [
+      "Initial state: Weights/shards are partitioned 1/N across GPUs (GPU 0 holds w0=8, GPU 1 holds w1=10, GPU 2 holds w2=10, GPU 3 holds w3=8).",
+      "Communicate: Each GPU streams its 1/N owned shard around the ring to every peer without any arithmetic reduction.",
+      "After: Every GPU reconstructs the full tensor [8, 10, 10, 8] — FSDP runs AllGather right before a layer's matmul, then discards non-owned shards.",
+    ],
+  },
+  decompose: {
+    label: "AllReduce = RS + AG",
+    api: "reduce_scatter + all_gather",
+    vol: "Ψ + Ψ = 2Ψ (exact!)",
+    stepLabels: ["1. Before", "2. Step 1: ReduceScatter", "3. Step 2: AllGather (= AR)"],
+    summary: [
+      "Start from the exact same 4-GPU gradients as AllReduce ([a0..a3]..[d0..d3]).",
+      "Step 1 (ReduceScatter, volume Ψ): Sum and scatter 1/N shards so GPU k holds Σk. Notice FSDP/ZeRO stops HERE to update sharded AdamW!",
+      "Step 2 (AllGather, volume Ψ): Gather the 4 sharded sums onto all GPUs → [8, 10, 10, 8]. Identical to AllReduce, proving AllReduce = RS + AG (Ψ + Ψ = 2Ψ)!",
+    ],
+  },
+};
+
+function makeShardCell(shardIdx, tag, val, mode, pulse = false) {
+  const cell = el("div", "", `shard ${mode === "empty" ? "empty" : `s${shardIdx} ${mode}`}${pulse ? " pulse" : ""}`);
+  if (mode === "empty") {
+    cell.append(el("span", "—", "s-val"));
+  } else {
+    cell.append(el("span", tag, "s-tag"), el("span", String(val), "s-val"));
+  }
+  return cell;
+}
+
+function renderCollectivesTab() {
+  let opKey = "allreduce";
+  let stepIdx = 0; // 0: Before, 1: Communicate / RS, 2: After / AG
+
+  const opRow = el("div", "", "controls-wrap");
+  const opGrp = el("div", "", "ctrl-group");
+  opGrp.append(el("span", "Collective", "group-label"));
+  const opBtns = Object.entries(COLLECTIVES).map(([k, spec]) => {
+    const b = btn(spec.label, () => {
+      opKey = k;
+      stepIdx = 0;
+      render();
+    });
+    opGrp.append(b);
+    return [k, b];
+  });
+  opRow.append(opGrp);
+
+  const stepRow = el("div", "", "controls-wrap");
+  const stepGrp = el("div", "", "ctrl-group");
+  stepGrp.append(el("span", "Step", "group-label"));
+  const stepBtns = [0, 1, 2].map(i => {
+    const b = btn("", () => { stepIdx = i; render(); });
+    stepGrp.append(b);
+    return b;
+  });
+  const btnNext = btn("Next Step →", () => { stepIdx = (stepIdx + 1) % 3; render(); });
+  stepGrp.append(btnNext);
+  stepRow.append(stepGrp);
+
+  const stageBox = el("div", "", "stage-box");
+  const kpiGrid = el("div", "", "kpi-grid");
+  const out = el("div", "", "out");
+
+  function render() {
+    const spec = COLLECTIVES[opKey];
+    for (const [k, b] of opBtns) b.setAttribute("aria-pressed", String(k === opKey));
+    stepBtns.forEach((b, i) => {
+      b.textContent = spec.stepLabels[i];
+      b.setAttribute("aria-pressed", String(i === stepIdx));
+    });
+
+    stageBox.replaceChildren();
+    const head = el("div", "", "stage-head");
+    head.append(
+      el("span", `${spec.label} across 4 GPUs (4 color-coded tensor shards)`, "stage-title"),
+      el("span", spec.stepLabels[stepIdx], `phase-pill${stepIdx === 2 ? " done" : ""}`)
+    );
+
+    const grid = el("div", "", "gpu-grid");
+    for (let r = 0; r < 4; r++) {
+      const g = GPU_ROWS[r];
+      const row = el("div", "", `gpu-row${stepIdx === 1 ? " comm-active" : ""}`);
+      row.append(el("span", g.name, "gpu-lbl"));
+
+      const slots = el("div", "", "shard-slots");
+      let flowNote = "";
+
+      if (opKey === "broadcast") {
+        if (stepIdx === 0) {
+          for (let j = 0; j < 4; j++) {
+            slots.append(r === 0
+              ? makeShardCell(j, `a${j}`, g.vals[j], "solid")
+              : makeShardCell(j, "", "", "empty"));
+          }
+          flowNote = r === 0 ? "src=0 holds full tensor" : "waiting for rank 0";
+        } else if (stepIdx === 1) {
+          for (let j = 0; j < 4; j++) {
+            slots.append(r === 0
+              ? makeShardCell(j, `a${j}`, g.vals[j], "solid", true)
+              : makeShardCell(j, `← a${j}`, GPU_ROWS[0].vals[j], "soft", true));
+          }
+          flowNote = r === 0 ? "sending [1,2,3,4] → G1..G3" : "receiving copy from GPU 0";
+        } else {
+          for (let j = 0; j < 4; j++) {
+            slots.append(makeShardCell(j, `w${j}`, GPU_ROWS[0].vals[j], "solid"));
+          }
+          flowNote = "synced: [1, 2, 3, 4]";
+        }
+      } else if (opKey === "allreduce") {
+        if (stepIdx === 0) {
+          for (let j = 0; j < 4; j++) slots.append(makeShardCell(j, `${g.sym}${j}`, g.vals[j], "soft"));
+          flowNote = `local grads [${g.vals.join(", ")}]`;
+        } else if (stepIdx === 1) {
+          for (let j = 0; j < 4; j++) {
+            const isOwner = j === r;
+            slots.append(makeShardCell(j, isOwner ? `Σ${j}` : `${g.sym}${j}→G${j}`, isOwner ? SUMS[j] : g.vals[j], isOwner ? "solid" : "soft", true));
+          }
+          flowNote = `sum col ${r} → Σ${r}=${SUMS[r]}, then share`;
+        } else {
+          for (let j = 0; j < 4; j++) slots.append(makeShardCell(j, `Σ${j}`, SUMS[j], "solid"));
+          flowNote = `full sum: [${SUMS.join(", ")}]`;
+        }
+      } else if (opKey === "reducescatter") {
+        if (stepIdx === 0) {
+          for (let j = 0; j < 4; j++) slots.append(makeShardCell(j, `${g.sym}${j}`, g.vals[j], "soft"));
+          flowNote = `full local grads [${g.vals.join(", ")}]`;
+        } else if (stepIdx === 1) {
+          for (let j = 0; j < 4; j++) {
+            const isOwner = j === r;
+            slots.append(makeShardCell(j, isOwner ? `← col ${r}` : `${g.sym}${j}→G${j}`, isOwner ? SUMS[r] : g.vals[j], isOwner ? "solid" : "soft", isOwner));
+          }
+          flowNote = `reducing col ${r} → ${GPU_ROWS.map(x => x.vals[r]).join("+")} = ${SUMS[r]}`;
+        } else {
+          for (let j = 0; j < 4; j++) {
+            slots.append(j === r
+              ? makeShardCell(j, `Σ${j}`, SUMS[j], "solid")
+              : makeShardCell(j, "", "", "empty"));
+          }
+          flowNote = `keeps 1/4 shard: Σ${r} = ${SUMS[r]}`;
+        }
+      } else if (opKey === "allgather") {
+        if (stepIdx === 0) {
+          for (let j = 0; j < 4; j++) {
+            slots.append(j === r
+              ? makeShardCell(j, `w${j}`, SUMS[j], "solid")
+              : makeShardCell(j, "", "", "empty"));
+          }
+          flowNote = `owns 1/4 shard: w${r} = ${SUMS[r]}`;
+        } else if (stepIdx === 1) {
+          for (let j = 0; j < 4; j++) {
+            slots.append(j === r
+              ? makeShardCell(j, `w${j}→all`, SUMS[j], "solid", true)
+              : makeShardCell(j, `← G${j}`, SUMS[j], "soft", true));
+          }
+          flowNote = `sending w${r}=${SUMS[r]} & receiving 3 peers`;
+        } else {
+          for (let j = 0; j < 4; j++) slots.append(makeShardCell(j, `w${j}`, SUMS[j], "solid"));
+          flowNote = `full tensor: [${SUMS.join(", ")}]`;
+        }
+      } else {
+        // decompose: AllReduce = RS + AG
+        if (stepIdx === 0) {
+          for (let j = 0; j < 4; j++) slots.append(makeShardCell(j, `${g.sym}${j}`, g.vals[j], "soft"));
+          flowNote = `start: [${g.vals.join(", ")}]`;
+        } else if (stepIdx === 1) {
+          for (let j = 0; j < 4; j++) {
+            slots.append(j === r
+              ? makeShardCell(j, `Σ${j}`, SUMS[j], "solid", true)
+              : makeShardCell(j, "", "", "empty"));
+          }
+          flowNote = `after RS (Ψ): owns Σ${r} = ${SUMS[r]}`;
+        } else {
+          for (let j = 0; j < 4; j++) slots.append(makeShardCell(j, `Σ${j}`, SUMS[j], "solid"));
+          flowNote = `after AG (+Ψ = 2Ψ): [${SUMS.join(", ")}]`;
+        }
+      }
+
+      row.append(slots, el("span", flowNote, "gpu-flow"));
+      grid.append(row);
+    }
+
+    stageBox.append(head, grid);
+
+    kpiGrid.replaceChildren();
+    const ownership =
+      opKey === "reducescatter" ? "1/N shard per GPU" :
+      opKey === "decompose" && stepIdx === 1 ? "1/N shard (mid-step)" :
+      "Full tensor on all N";
+    const kpis = [
+      ["Primitive", spec.label, "N = 4 GPUs", ""],
+      ["Comm Volume / GPU", spec.vol, "In parameter-buffer units Ψ", opKey === "reducescatter" || opKey === "allgather" ? "ok" : "amber"],
+      ["Post-Op Ownership", ownership, "Per-GPU tensor footprint", opKey === "reducescatter" ? "ok" : ""],
+      ["PyTorch API", spec.api, "torch.distributed (NCCL)", ""],
+    ];
+    for (const [k, v, s, tone] of kpis) {
+      const c = el("div", "", `kpi-card${tone ? " " + tone : ""}`);
+      c.append(el("div", k, "kpi-k"), el("div", v, "kpi-v"), el("div", s, "kpi-s"));
+      kpiGrid.append(c);
+    }
+
+    out.className = "out";
+    out.textContent = `${spec.summary[stepIdx]}\nColumn sums verified: Σ0 = 1+5+2+0 = 8 · Σ1 = 2+1+4+3 = 10 · Σ2 = 3+2+1+4 = 10 · Σ3 = 4+0+3+1 = 8.`;
+  }
+
+  panel.append(opRow, stepRow, stageBox, kpiGrid, out);
+  render();
+}
+
+/* ==================== TAB 2: DDP vs ZeRO / FSDP CALCULATOR ==================== */
+const MODEL_SIZES = [
+  ["1b",  "1B",  1e9],
+  ["7b",  "7B",  7e9],
+  ["70b", "70B", 70e9],
+];
+const GPU_COUNTS = [1, 4, 8, 64];
+const STRATEGIES = {
+  ddp:   { label: "DDP",               shardW: false, shardG: false, shardO: false, commMult: 2, commLabel: "2Ψ", commDetail: "1× AllReduce on grads (RS Ψ + AG Ψ)" },
+  zero1: { label: "ZeRO-1 (Opt)",      shardW: false, shardG: false, shardO: true,  commMult: 2, commLabel: "2Ψ", commDetail: "ReduceScatter grads (Ψ) + AllGather updated weights (Ψ)" },
+  zero2: { label: "ZeRO-2 (Opt+Grad)", shardW: false, shardG: true,  shardO: true,  commMult: 2, commLabel: "2Ψ", commDetail: "ReduceScatter grads (Ψ) + AllGather updated weights (Ψ)" },
+  fsdp:  { label: "FSDP / ZeRO-3 (All)", shardW: true, shardG: true, shardO: true,  commMult: 3, commLabel: "3Ψ", commDetail: "AllGather W (fwd Ψ + bwd Ψ) + ReduceScatter G (Ψ) = 1.5× DDP" },
+};
+
+function fmtGB(gb) {
+  if (gb >= 100) return `${gb.toFixed(0)} GB`;
+  if (gb >= 10) return `${gb.toFixed(1)} GB`;
+  return `${gb.toFixed(2)} GB`;
+}
+
+function renderShardingTab() {
+  let modelKey = "7b";
+  let numGpus = 4;
+  let stratKey = "ddp";
+
+  const controls = el("div", "", "controls-wrap");
+
+  function makeGroup(title, entries, getVal, setVal) {
+    const grp = el("div", "", "ctrl-group");
+    grp.append(el("span", title, "group-label"));
+    const btns = entries.map(([k, label]) => {
+      const b = btn(label, () => { setVal(k); render(); });
+      grp.append(b);
+      return [k, b];
+    });
+    controls.append(grp);
+    return () => {
+      const cur = getVal();
+      for (const [k, b] of btns) b.setAttribute("aria-pressed", String(k === cur));
+    };
+  }
+
+  const syncModel = makeGroup("Model", MODEL_SIZES.map(([k, lbl]) => [k, lbl]), () => modelKey, v => { modelKey = v; });
+  const syncN     = makeGroup("GPUs (N)", GPU_COUNTS.map(n => [n, `${n}`]), () => numGpus, v => { numGpus = v; });
+  const syncStrat = makeGroup("Strategy", Object.entries(STRATEGIES).map(([k, s]) => [k, s.label]), () => stratKey, v => { stratKey = v; });
+
+  const vramBox = el("div", "", "vram-box");
+  const kpiGrid = el("div", "", "kpi-grid");
+  const out = el("div", "", "out");
+
+  function render() {
+    syncModel(); syncN(); syncStrat();
+
+    const [, modelLbl, params] = MODEL_SIZES.find(([k]) => k === modelKey);
+    const strat = STRATEGIES[stratKey];
+    const N = numGpus;
+    const GB = 1e9;
+    const H100_GB = 80;
+
+    // Mixed-precision AdamW static state = 16Ψ bytes total:
+    // Weights (BF16 compute) = 2Ψ, Gradients (BF16) = 2Ψ, Optimizer (FP32 master 4Ψ + AdamW m,v 8Ψ) = 12Ψ
+    const wGB = (params * 2) / GB / (strat.shardW ? N : 1);
+    const gGB = (params * 2) / GB / (strat.shardG ? N : 1);
+    const oGB = (params * 12) / GB / (strat.shardO ? N : 1);
+    const totalGB = wGB + gGB + oGB;
+    const fits = totalGB <= H100_GB;
+    const headroom = H100_GB - totalGB;
+
+    // Exact communication volume per GPU per step (BF16 param buffer = 2Ψ bytes; ring factor (N-1)/N):
+    // In standard ZeRO notation, Ψ is parameter count (2Ψ vs 3Ψ elements/units); in BF16 bytes that is 2 * commMult * params * (N-1)/N.
+    const ringFactor = N === 1 ? 0 : (N - 1) / N;
+    const commUnitsLabel = N === 1 ? "0 (N=1)" : `${strat.commLabel} (${strat.commMult === 3 ? "1.5×" : "1.0×"} DDP)`;
+    const commBytesPerGpuGB = N === 1 ? 0 : (strat.commMult * params * 2 * ringFactor) / GB;
+
+    // Capacity bar scaling against 80 GB H100 threshold
+    const scaleMax = fits ? H100_GB : totalGB;
+    const wPct = (wGB / scaleMax) * 100;
+    const gPct = (gGB / scaleMax) * 100;
+    const oPct = (oGB / scaleMax) * 100;
+    const h100Pct = (H100_GB / scaleMax) * 100;
+
+    vramBox.replaceChildren();
+    const head = el("div", "", "vram-head");
+    head.append(
+      el("span", `Per-GPU Static State: ${fmtGB(totalGB)} (of 80 GB H100)`, "vram-total"),
+      el("span",
+        fits ? `Fits! ${fmtGB(headroom)} left for activations` : `OOM! +${fmtGB(-headroom)} over 80 GB H100`,
+        `fit-badge ${fits ? "ok" : "oom"}`
+      )
+    );
+
+    const capWrap = el("div", "", "cap-wrap");
+    const capTrack = el("div", "", "cap-track");
+    const segs = [
+      ["w", wPct, `W ${fmtGB(wGB)}`],
+      ["g", gPct, `G ${fmtGB(gGB)}`],
+      ["o", oPct, `Opt ${fmtGB(oGB)}`],
+    ];
+    for (const [cls, pct, lbl] of segs) {
+      const s = el("div", pct >= 11 ? lbl : "", `sseg ${cls}`);
+      s.style.width = `${pct}%`;
+      capTrack.append(s);
+    }
+
+    const line = el("div", "", `h100-line${fits ? " ok" : ""}`);
+    line.style.left = `${Math.min(99.6, h100Pct)}%`;
+    const tag = el("div", "80 GB H100", `h100-tag${fits ? " ok" : ""}${h100Pct > 84 ? " align-right" : h100Pct < 16 ? " align-left" : ""}`);
+    tag.style.left = `${Math.min(100, h100Pct)}%`;
+
+    capWrap.append(tag, capTrack, line);
+
+    const leg = el("div", "", "legend");
+    const legItems = [
+      ["var(--c-w)", `Weights (2Ψ${strat.shardW ? "/N" : ""}): ${fmtGB(wGB)}`],
+      ["var(--c-g)", `Grads (2Ψ${strat.shardG ? "/N" : ""}): ${fmtGB(gGB)}`],
+      ["var(--c-o)", `Optimizer (12Ψ${strat.shardO ? "/N" : ""}): ${fmtGB(oGB)}`],
+    ];
+    for (const [col, txt] of legItems) {
+      const item = el("span", "", "leg-item");
+      const dot = el("span", "", "dot");
+      dot.style.background = col;
+      item.append(dot, document.createTextNode(txt));
+      leg.append(item);
+    }
+    vramBox.append(head, capWrap, leg);
+
+    kpiGrid.replaceChildren();
+    const kpis = [
+      ["Weights (BF16)", fmtGB(wGB), strat.shardW ? `Sharded 2Ψ / ${N}` : "Replicated 2Ψ", strat.shardW && N > 1 ? "ok" : ""],
+      ["Gradients (BF16)", fmtGB(gGB), strat.shardG ? `Sharded 2Ψ / ${N}` : "Replicated 2Ψ", strat.shardG && N > 1 ? "ok" : ""],
+      ["Optimizer (FP32)", fmtGB(oGB), strat.shardO ? `Sharded 12Ψ / ${N}` : "Replicated 12Ψ (W+m+v)", strat.shardO && N > 1 ? "ok" : "amber"],
+      ["Comm / Step", commUnitsLabel, N === 1 ? "No collective needed" : `${fmtGB(commBytesPerGpuGB)} / GPU (BF16 ring)`, strat.commMult === 3 && N > 1 ? "amber" : ""],
+    ];
+    for (const [k, v, s, tone] of kpis) {
+      const c = el("div", "", `kpi-card${tone ? " " + tone : ""}`);
+      c.append(el("div", k, "kpi-k"), el("div", v, "kpi-v"), el("div", s, "kpi-s"));
+      kpiGrid.append(c);
+    }
+
+    const unshardedGB = (params * 16) / GB;
+    const savedRatio = unshardedGB / totalGB;
+    out.className = `out${fits ? "" : " warn"}`;
+    const statusLine = fits
+      ? `FITS ON 80 GB H100: ${modelLbl} × ${N} GPU${N > 1 ? "s" : ""} (${strat.label}) uses ${fmtGB(totalGB)} static state (${savedRatio.toFixed(1)}× smaller than ${fmtGB(unshardedGB)} DDP), leaving ${fmtGB(headroom)} for activations & KV/buffers.`
+      : `OOM ON 80 GB H100: ${modelLbl} × ${N} GPU${N > 1 ? "s" : ""} (${strat.label}) needs ${fmtGB(totalGB)} just for static state (+${fmtGB(-headroom)} over 80 GB before activations!). Try increasing N or switching to FSDP / ZeRO-3.`;
+    const commLine = N === 1
+      ? `Communication: 0 bytes (single GPU). Add GPUs (N = 4, 8, 64) to compare DDP (2Ψ) vs. FSDP / ZeRO-3 (3Ψ) sharding.`
+      : `Communication: ${strat.commLabel} — ${strat.commDetail} (${fmtGB(commBytesPerGpuGB)} moved/GPU/step in BF16 ring; FSDP overlaps AllGather with compute).`;
+    out.textContent = `${statusLine}\n${commLine}`;
+  }
+
+  panel.append(controls, vramBox, kpiGrid, out);
+  render();
+}
+
+/* ==================== ROUTING ==================== */
+const MODES = [
+  [
+    "collectives",
+    "Collectives Animator",
+    "Multi-GPU collectives animator (Broadcast · AllReduce · RS · AG)",
+    "Step Before → Communicate → After across 4 GPUs with concrete numbers to see how ReduceScatter + AllGather equals AllReduce.",
+    renderCollectivesTab,
+  ],
+  [
+    "sharding",
+    "DDP vs. ZeRO / FSDP",
+    "DDP vs. ZeRO-1/2 & FSDP / ZeRO-3 VRAM & communication calculator",
+    "Compare per-GPU static memory against an 80 GB H100 threshold and inspect the 2Ψ vs. 3Ψ communication tradeoff.",
+    renderShardingTab,
+  ],
+];
+
+const ALIASES = {
+  collectives: "collectives",
+  nccl: "collectives",
+  allreduce: "collectives",
+  ring: "collectives",
+  sharding: "sharding",
+  fsdp: "sharding",
+  zero: "sharding",
+  ddp: "sharding",
+  memory: "sharding",
+};
+
+let currentKey = null;
+let currentFocused = null;
+const tabBtns = MODES.map(([key, label]) => [key, btn(label, () => renderMode(key, false))]);
+tabsNav.append(...tabBtns.map(([, b]) => b));
+
+function parseHash(raw) {
+  const cleaned = raw.replace(/^#/, "").trim().toLowerCase();
+  const focused = cleaned.endsWith("-only");
+  const base = focused ? cleaned.slice(0, -5) : cleaned;
+  const key = ALIASES[base] ?? "collectives";
+  return { key, focused };
+}
+
+function renderMode(key, focused) {
+  const [mode, label, focusedTitle, focusedSubtitle, setup] =
+    MODES.find(([c]) => c === key) ?? MODES[0];
+  if (mode === currentKey && focused === currentFocused) return;
+  currentKey = mode;
+  currentFocused = focused;
+
+  rootMain.dataset.focused = String(focused);
+  if (focused) {
+    labTitle.textContent = focusedTitle;
+    labBadge.textContent = `Focused lab · ${label}`;
+    labSubtitle.textContent = focusedSubtitle;
+  } else {
+    labTitle.textContent = "PyTorch distributed collectives & FSDP scaling lab";
+    labBadge.textContent = "";
+    labSubtitle.textContent = "Step through multi-GPU NCCL collectives with concrete shard values, and calculate DDP vs. ZeRO / FSDP VRAM and communication volume.";
+  }
+
+  for (const [c, b] of tabBtns) b.setAttribute("aria-pressed", String(c === mode));
+  panel.replaceChildren();
+  setup({ focused });
+}
+
+function applyHash() {
+  const { key, focused } = parseHash(location.hash);
+  renderMode(key, focused);
+}
+
+window.addEventListener("hashchange", applyHash);
+applyHash();
+</script>
+</body>
+</html>

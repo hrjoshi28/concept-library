@@ -23,13 +23,18 @@ publish: true
 
 If you have completed [NumPy Foundations](../Tensor%20Foundations/index.md), you already know roughly 80% of PyTorch's tensor surface. You do not need to relearn what a `(B, T, D)` tensor means or how right-to-left broadcasting aligns shapes.
 
-Yet experienced NumPy users still hit three immediate snags on day one of PyTorch:
+The 20% that differs is **not** arbitrary API renaming — it is forced by a shift in **hardware constraints**:
 
-1. **Silent `float64` vs `float32` crashes:** NumPy defaults to `float64`; PyTorch defaults to `float32`. Passing a NumPy array straight into PyTorch often leaves it as `float64`, which crashes the first matrix multiplication against a `float32` weight matrix.
-2. **Accidental shared-memory mutation:** `torch.from_numpy(arr)` shares the exact same RAM buffer as `arr` — mutating one silently edits the other.
-3. **Hardcoded `dtype` and `device` assumptions:** Calling `.float()` or creating `torch.arange(n)` without matching an input tensor's `dtype` and `device` works on one quick CPU test, then breaks on `float64` precision checks or GPU/Apple Silicon runs.
+- **NumPy** was designed for precision-first scientific computing in a single CPU RAM space: it defaults to 8-byte `float64`, silently upcasts mixed `float32 @ float64` operations, and has no notion of separate hardware memory pools.
+- **PyTorch** was designed for **bandwidth-bound parallel accelerators** training models with millions to billions of parameters. On modern GPUs, moving weights across memory is the primary bottleneck: `float64` doubles memory footprint, halves effective memory bandwidth, and slashes Tensor Core throughput by an order of magnitude. And because accelerator VRAM is physically separate from CPU RAM ([Chapter 09](09%20-%20Devices,%20Accelerators,%20and%20Asynchronous%20Execution.md)), every tensor must track where its bytes live.
 
-Clearing those three habits in Chapter 01 sets up clean, bug-free PyTorch code for the entire rest of the track.
+Those physical constraints directly explain the three habits that trip up NumPy users on day one:
+
+1. **Why `float32` is the default — and why `@` refuses silent `float64` upcasting:** PyTorch treats mixed `float32 @ float64` matmuls as an error so a stray NumPy `float64` array can never silently double your VRAM and wreck throughput.
+2. **Why `torch.from_numpy(arr)` shares memory:** Copying gigabytes of preprocessed NumPy arrays across RAM wastes time and memory, so PyTorch bridges CPU buffers zero-copy by default — meaning mutating one mutates the other unless you cast or copy explicitly.
+3. **Why `.to(x.dtype)` and `device=x.device` are non-negotiable:** Hardcoding `.float()` or bare `torch.arange(n)` assumes CPU `float32`, breaking the moment a function hits `float64` gradient checks or an accelerator.
+
+Internalizing those three hardware rails in Chapter 01 sets up clean, bug-free PyTorch code for the entire rest of the track.
 
 ## The `Tensor` ID card: six attributes to inspect
 
@@ -125,35 +130,36 @@ Use this decision rule when crossing the NumPy boundary:
 
 ## Essential constructors, axes, and masks in PyTorch
 
-Almost every constructor and reduction you used in NumPy has a direct PyTorch twin:
+Almost every constructor and reduction you used in NumPy (`zeros`, `ones_like`, `arange`, `randn`, `mean`, `unsqueeze`, `cat`, `stack`) has a direct PyTorch twin using `dim=` and `keepdim=`.
 
-```python
-import torch
-
-torch.manual_seed(0)  # reproducible RNG seed
-
-z = torch.zeros((2, 3), dtype=torch.float32)
-o = torch.ones_like(z)                       # matches shape, dtype, AND device!
-r = torch.arange(5)                          # tensor([0, 1, 2, 3, 4]), int64
-m = torch.randn(2, 4)                        # standard normal, float32
-
-# Reductions use dim= and keepdim= (singular!)
-row_means = m.mean(dim=-1, keepdim=True)     # shape (2, 1)
-centered = m - row_means                     # broadcasts (2, 4) - (2, 1)
-
-# Insert / remove singleton axes with None or unsqueeze / squeeze
-v = torch.tensor([10.0, 20.0, 30.0])         # (3,)
-col = v[:, None]                             # (3, 1)  == v.unsqueeze(1)
-row = v[None, :]                             # (1, 3)  == v.unsqueeze(0)
-
-# Combining tensors: cat (existing axis) vs stack (new axis)
-stacked = torch.stack([v, v * 2], dim=0)     # (2, 3)
-catted = torch.cat([v, v * 2], dim=0)        # (6,)
-
-print("centered:", tuple(centered.shape))    # (2, 4)
-print("col/row :", tuple(col.shape), tuple(row.shape))  # (3, 1) (1, 3)
-print("stacked :", tuple(stacked.shape), "catted:", tuple(catted.shape))  # (2, 3) (6,)
-```
+> [!note]- Quick NumPy → PyTorch constructor & axis reference
+> ```python
+> import torch
+>
+> torch.manual_seed(0)  # reproducible RNG seed
+>
+> z = torch.zeros((2, 3), dtype=torch.float32)
+> o = torch.ones_like(z)                       # matches shape, dtype, AND device!
+> r = torch.arange(5)                          # tensor([0, 1, 2, 3, 4]), int64
+> m = torch.randn(2, 4)                        # standard normal, float32
+>
+> # Reductions use dim= and keepdim= (singular!)
+> row_means = m.mean(dim=-1, keepdim=True)     # shape (2, 1)
+> centered = m - row_means                     # broadcasts (2, 4) - (2, 1)
+>
+> # Insert / remove singleton axes with None or unsqueeze / squeeze
+> v = torch.tensor([10.0, 20.0, 30.0])         # (3,)
+> col = v[:, None]                             # (3, 1)  == v.unsqueeze(1)
+> row = v[None, :]                             # (1, 3)  == v.unsqueeze(0)
+>
+> # Combining tensors: cat (existing axis) vs stack (new axis)
+> stacked = torch.stack([v, v * 2], dim=0)     # (2, 3)
+> catted = torch.cat([v, v * 2], dim=0)        # (6,)
+>
+> print("centered:", tuple(centered.shape))    # (2, 4)
+> print("col/row :", tuple(col.shape), tuple(row.shape))  # (3, 1) (1, 3)
+> print("stacked :", tuple(stacked.shape), "catted:", tuple(catted.shape))  # (2, 3) (6,)
+> ```
 
 One PyTorch method you will use constantly — especially in attention layers later in this track — is `.masked_fill(mask, value)`. Unlike `torch.where(mask, a, b)`, `.masked_fill` takes a boolean mask and a single scalar fill value and returns a new tensor with `True` positions replaced:
 
