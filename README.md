@@ -2,7 +2,7 @@
 
 Visual notes on mathematics, machine learning, and data structures and algorithms. Open the `Concept Library` folder as an Obsidian vault to edit the notes. The catalog and templates are under `Library`.
 
-Multi-chapter courses — such as the 14-chapter **NumPy Foundations** track under `Concept Library/Tensor Foundations/` and the 17-chapter **PyTorch Foundations** track under `Concept Library/PyTorch Foundations/` — use an `index.md` track hub and zero-padded numeric prefixes (`01 - ...`, `02 - ...`) so both Obsidian's Catalog and Quartz's Explorer preserve reading order.
+Multi-chapter courses — such as the 14-chapter **NumPy Foundations** track under `Concept Library/Tensor Foundations/`, the 17-chapter **PyTorch Foundations** track under `Concept Library/PyTorch Foundations/`, and the first-principles **ML Foundations** track under `Concept Library/ML Foundations/` — use an `index.md` track hub and zero-padded numeric prefixes (`01 - ...`, `02 - ...`) so both Obsidian's Catalog and Quartz's Explorer preserve reading order.
 
 Keep unfinished notes in `Drafts`. When a guide is ready to share, move it to its topic folder, set `publish: true`, and commit the note and its referenced media. Pushing to `main` triggers the GitHub Pages workflow.
 

@@ -350,7 +350,10 @@ article img:is(
   [src$="training-memory-and-amp.svg"],
   [src$="pytorch-dispatcher-map.svg"],
   [src$="jvp-vs-vjp-duality.svg"],
-  [src$="distributed-collectives-fsdp.svg"]
+  [src$="distributed-collectives-fsdp.svg"],
+  [src$="attention-three-spaces-and-circuits.svg"],
+  [src$="attention-memory-and-subspaces.svg"],
+  [src$="attention-symmetry-and-masking.svg"]
 ) {
   content-visibility: visible;
   display: block;
@@ -623,6 +626,73 @@ article img:is(
 
   .note-explorer.pytorch-dist-lab[src$="#sharding-only"] {
     height: 920px;
+  }
+}
+
+.note-explorer.ml-attention-lab {
+  height: 740px;
+}
+
+.note-explorer.ml-attention-lab[src$="-only"],
+.note-explorer.ml-attention-lab[src$="#geometry-only"] {
+  height: 640px;
+}
+
+.note-explorer.ml-attention-lab[src$="#softmax-only"] {
+  height: 610px;
+}
+
+.note-explorer.ml-attention-lab[src$="#scaling-only"] {
+  height: 690px;
+}
+
+.note-explorer.ml-attention-lab[src$="#sentence-only"] {
+  height: 635px;
+}
+
+@media (max-width: 680px) {
+  .note-explorer.ml-attention-lab {
+    height: 1180px;
+  }
+
+  .note-explorer.ml-attention-lab[src$="-only"],
+  .note-explorer.ml-attention-lab[src$="#geometry-only"] {
+    height: 800px;
+  }
+
+  .note-explorer.ml-attention-lab[src$="#softmax-only"] {
+    height: 940px;
+  }
+
+  .note-explorer.ml-attention-lab[src$="#scaling-only"] {
+    height: 1120px;
+  }
+
+  .note-explorer.ml-attention-lab[src$="#sentence-only"] {
+    height: 980px;
+  }
+}
+
+@media (max-width: 480px) {
+  .note-explorer.ml-attention-lab {
+    height: 1280px;
+  }
+
+  .note-explorer.ml-attention-lab[src$="-only"],
+  .note-explorer.ml-attention-lab[src$="#geometry-only"] {
+    height: 870px;
+  }
+
+  .note-explorer.ml-attention-lab[src$="#softmax-only"] {
+    height: 1020px;
+  }
+
+  .note-explorer.ml-attention-lab[src$="#scaling-only"] {
+    height: 1220px;
+  }
+
+  .note-explorer.ml-attention-lab[src$="#sentence-only"] {
+    height: 1080px;
   }
 }
 

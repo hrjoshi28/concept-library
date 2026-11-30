@@ -1,0 +1,1631 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attention as Differentiable Memory — Interactive Lab</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #0f766e;
+    --on: #fffdf7;
+    --q: #0f766e;
+    --q-soft: #d9f2ee;
+    --k: #1d4ed8;
+    --k-soft: #e1ecfe;
+    --v: #b45309;
+    --v-soft: #fef0dc;
+    --warn: #a33b35;
+    --warn-bg: #faeae8;
+    --warn-line: #d48983;
+    --warn-ink: #8c2f2a;
+    --code-bg: #eef2ec;
+    --badge-bg: rgba(15, 118, 110, 0.10);
+    font: 14px/1.45 system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #54d4bf;
+    --on: #102521;
+    --q: #54d4bf;
+    --q-soft: rgba(84, 212, 191, 0.16);
+    --k: #85b3ff;
+    --k-soft: rgba(133, 179, 255, 0.16);
+    --v: #f6b35c;
+    --v-soft: rgba(246, 179, 92, 0.16);
+    --warn: #f8aca5;
+    --warn-bg: rgba(248, 172, 165, 0.14);
+    --warn-line: #a85c56;
+    --warn-ink: #f8aca5;
+    --code-bg: #15211f;
+    --badge-bg: rgba(84, 212, 191, 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #192725;
+      --tile: #233331;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #2d5148;
+      --accent: #54d4bf;
+      --on: #102521;
+      --q: #54d4bf;
+      --q-soft: rgba(84, 212, 191, 0.16);
+      --k: #85b3ff;
+      --k-soft: rgba(133, 179, 255, 0.16);
+      --v: #f6b35c;
+      --v-soft: rgba(246, 179, 92, 0.16);
+      --warn: #f8aca5;
+      --warn-bg: rgba(248, 172, 165, 0.14);
+      --warn-line: #a85c56;
+      --warn-ink: #f8aca5;
+      --code-bg: #15211f;
+      --badge-bg: rgba(84, 212, 191, 0.14);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: transparent; }
+  main {
+    padding: clamp(.68rem, 2.2vw, 1.12rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  .lab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .3rem .7rem;
+  }
+  .lab-badge {
+    display: none;
+    align-items: center;
+    padding: .16rem .55rem;
+    border-radius: 999px;
+    background: var(--badge-bg);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    font: 600 .73rem/1.3 system-ui, sans-serif;
+    letter-spacing: .02em;
+  }
+  main[data-focused="true"] .lab-badge { display: inline-flex; }
+  main[data-focused="true"] nav#tabs { display: none; }
+  h1 { font: 400 clamp(1.22rem, 3.2vw, 1.6rem)/1.14 Georgia, serif; margin: 0; }
+  .subtitle { margin: .2rem 0 .42rem; color: var(--muted); font-size: .85rem; }
+  nav#tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .32rem .42rem;
+    margin: .36rem 0 .58rem;
+    padding-bottom: .46rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .controls-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .38rem .7rem;
+    margin: .26rem 0 .5rem;
+  }
+  .ctrl-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .28rem;
+  }
+  .group-label {
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-right: .1rem;
+  }
+  button {
+    min-height: 1.82rem;
+    font: inherit;
+    font-size: .78rem;
+    color: var(--ink);
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    padding: .16rem .5rem;
+    cursor: pointer;
+    transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  button.warn-on[aria-pressed="true"] {
+    background: var(--warn);
+    border-color: var(--warn);
+    color: #fffdf7;
+  }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .65rem;
+    padding: .56rem .68rem;
+    margin-bottom: .48rem;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: .28rem .6rem;
+    margin-bottom: .36rem;
+  }
+  .card-title { font: 700 .84rem system-ui, sans-serif; color: var(--ink); }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    padding: .12rem .48rem;
+    border-radius: 999px;
+    font: 700 .71rem ui-monospace, Menlo, monospace;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--muted);
+  }
+  .pill.q { background: var(--q-soft); border-color: var(--q); color: var(--q); }
+  .pill.k { background: var(--k-soft); border-color: var(--k); color: var(--k); }
+  .pill.v { background: var(--v-soft); border-color: var(--v); color: var(--v); }
+  .pill.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+
+  .slider-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: .5rem;
+    margin: .22rem 0;
+  }
+  .slider-row label { font-size: .78rem; font-weight: 600; color: var(--ink); white-space: nowrap; }
+  .slider-row output {
+    font: 700 .8rem ui-monospace, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    min-width: 3.6rem;
+    text-align: right;
+    color: var(--ink);
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+    margin: 0;
+    height: 1.2rem;
+  }
+
+  .svg-wrap svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+  .svg-wrap svg text {
+    font-family: system-ui, -apple-system, sans-serif;
+    fill: var(--ink);
+  }
+  .svg-wrap svg .mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+  .svg-wrap svg .qt { fill: var(--q); }
+  .svg-wrap svg .kt { fill: var(--k); }
+  .svg-wrap svg .vt { fill: var(--v); }
+  .svg-wrap svg .mt { fill: var(--muted); }
+  .svg-wrap svg .wt { fill: var(--warn); }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .38rem;
+    margin-bottom: .46rem;
+  }
+  .kpi-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .kpi-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .36rem .48rem;
+  }
+  .kpi-card.q { background: var(--q-soft); border-color: var(--q); }
+  .kpi-card.k { background: var(--k-soft); border-color: var(--k); }
+  .kpi-card.v { background: var(--v-soft); border-color: var(--v); }
+  .kpi-card.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .kpi-k { font-size: .65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); }
+  .kpi-v { font: 700 .88rem/1.2 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; color: var(--ink); margin-top: .06rem; }
+  .kpi-card.q .kpi-v { color: var(--q); }
+  .kpi-card.k .kpi-v { color: var(--k); }
+  .kpi-card.v .kpi-v { color: var(--v); }
+  .kpi-card.warn .kpi-v { color: var(--warn-ink); }
+  .kpi-s { font-size: .69rem; color: var(--muted); margin-top: .04rem; }
+
+  .out {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font: .77rem/1.42 ui-monospace, Menlo, Consolas, monospace;
+    background: var(--code-bg);
+    padding: .44rem .58rem;
+    border-radius: .5rem;
+    border: 1px solid var(--line);
+    color: var(--ink);
+  }
+  .out.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-ink); }
+
+  /* Tab 2: Softmax split */
+  .two-col {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    gap: .52rem;
+    margin-bottom: .46rem;
+  }
+  .bar-group { margin: .34rem 0; }
+  .bar-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: .75rem;
+    margin-bottom: .16rem;
+  }
+  .bar-hdr .lbl { font-weight: 700; }
+  .bar-hdr .nums { font: 600 .74rem ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .dual-tracks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .36rem;
+  }
+  .track-wrap { display: flex; flex-direction: column; gap: .12rem; }
+  .track-cap { font-size: .66rem; color: var(--muted); display: flex; justify-content: space-between; font-family: ui-monospace, Menlo, monospace; }
+  .track {
+    height: 11px;
+    border-radius: 4px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .fill-v { height: 100%; background: var(--v); transition: width .12s ease; }
+  .fill-q { height: 100%; background: var(--q); transition: width .12s ease; }
+  .fill-k { height: 100%; background: var(--k); transition: width .12s ease; }
+  .fill-w { height: 100%; background: var(--warn); transition: width .12s ease; }
+  .live-eq {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: .48rem;
+    padding: .42rem .55rem;
+    text-align: center;
+    font: 600 .86rem/1.35 ui-monospace, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    margin-top: .36rem;
+    color: var(--ink);
+  }
+
+  /* Tab 3: Scaling */
+  .scaling-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
+    gap: .5rem;
+    margin-bottom: .46rem;
+  }
+  .race-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .42rem;
+    margin-bottom: .46rem;
+  }
+  .race-card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .56rem;
+    padding: .44rem .54rem;
+    min-width: 0;
+  }
+  .race-card.best { border-color: var(--q); box-shadow: inset 0 0 0 1px var(--q); }
+  .race-card.bad { border-color: var(--warn-line); }
+  .race-h { display: flex; justify-content: space-between; align-items: baseline; gap: .25rem; margin-bottom: .16rem; }
+  .race-h strong { font-size: .8rem; }
+  .race-sd { font: 700 .7rem ui-monospace, Menlo, monospace; color: var(--muted); }
+  .race-logits { font: 600 .7rem ui-monospace, Menlo, monospace; color: var(--muted); margin-bottom: .28rem; overflow-wrap: anywhere; }
+  .mini-bar {
+    display: grid;
+    grid-template-columns: 1.4rem 1fr 2.8rem;
+    align-items: center;
+    gap: .28rem;
+    font: 600 .7rem ui-monospace, Menlo, monospace;
+    margin: .18rem 0;
+  }
+  .mini-bar output { text-align: right; font-variant-numeric: tabular-nums; }
+  .race-grad {
+    margin-top: .3rem;
+    padding-top: .24rem;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: .71rem;
+  }
+  .race-grad strong { font: 700 .8rem ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+  /* Tab 4: Sentence Heatmap */
+  .sent-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr);
+    gap: .52rem;
+    margin-bottom: .46rem;
+  }
+  .heatmap-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 2px;
+    table-layout: fixed;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+  }
+  .heatmap-table th {
+    font-size: .68rem;
+    font-weight: 700;
+    padding: .18rem .08rem;
+    text-align: center;
+    color: var(--k);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .heatmap-table th.corner { color: var(--muted); font-size: .62rem; }
+  .heatmap-table th.row-hdr {
+    text-align: right;
+    padding-right: .32rem;
+    color: var(--q);
+    cursor: pointer;
+    border-radius: 4px;
+    width: 3.55rem;
+  }
+  .heatmap-table tr.selected-row th.row-hdr {
+    background: var(--q);
+    color: var(--on);
+  }
+  .heatmap-table td {
+    text-align: center;
+    font-size: .67rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: .27rem .04rem;
+    border-radius: 4px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: transform .1s ease, border-color .12s ease;
+  }
+  .heatmap-table tr.selected-row td { border-color: var(--q); }
+  .heatmap-table td.masked {
+    background: var(--paper) !important;
+    color: var(--muted) !important;
+    opacity: .62;
+    font-weight: 600;
+  }
+  .insp-row {
+    display: grid;
+    grid-template-columns: 3.4rem 1fr 3.1rem;
+    align-items: center;
+    gap: .36rem;
+    margin: .22rem 0;
+    font: 600 .74rem ui-monospace, Menlo, monospace;
+  }
+  .insp-row .tok-k { color: var(--k); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .insp-row output { text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .insp-row.is-masked .tok-k, .insp-row.is-masked output { color: var(--muted); opacity: .68; }
+
+  @media (max-width: 680px) {
+    .two-col, .scaling-top, .sent-grid, .race-grid { grid-template-columns: 1fr; }
+    .kpi-grid, .kpi-grid.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+</style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
+<main id="lab-root">
+  <div class="lab-header">
+    <h1 id="lab-title">Attention as differentiable memory lab</h1>
+    <span class="lab-badge" id="lab-badge"></span>
+  </div>
+  <p class="subtitle" id="lab-subtitle">Explore retrieval geometry &amp; convex hulls, softmax temperature &amp; shift invariance, √dₖ variance scaling, and multi-head causal attention.</p>
+  <nav aria-label="Choose lab section" id="tabs"></nav>
+  <section id="panel"></section>
+</main>
+<script>
+"use strict";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const rootMain = document.querySelector("#lab-root");
+const labTitle = document.querySelector("#lab-title");
+const labBadge = document.querySelector("#lab-badge");
+const labSubtitle = document.querySelector("#lab-subtitle");
+const tabsNav = document.querySelector("#tabs");
+const panel = document.querySelector("#panel");
+
+function el(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  if (text !== "") node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function svgEl(tag, attrs = {}, text = "") {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  if (text !== "") node.textContent = text;
+  return node;
+}
+
+function btn(text, onClick, className = "") {
+  const node = el("button", text, className);
+  node.type = "button";
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function softmax(logits) {
+  const finite = logits.filter(Number.isFinite);
+  if (!finite.length) return logits.map(() => 0);
+  const m = Math.max(...finite);
+  const exps = logits.map(v => (Number.isFinite(v) ? Math.exp(v - m) : 0));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  return exps.map(e => (sum > 0 ? e / sum : 0));
+}
+
+function fmtSigned(v, digits = 2) {
+  const clean = Math.abs(v) < 1e-6 ? 0 : v;
+  return `${clean >= 0 ? "+" : "−"}${Math.abs(clean).toFixed(digits)}`;
+}
+
+/* ============================================================================
+   TAB 1: RETRIEVAL GEOMETRY & CONVEX HULL
+   ============================================================================ */
+function renderGeometryTab() {
+  let subMode = "single"; // "single" | "hull"
+  let singleAngle = 28;
+  let hullAngle = 42;
+  let hullBeta = 3.2;
+
+  const ctrlWrap = el("div", "", "controls-wrap");
+  const modeGrp = el("div", "", "ctrl-group");
+  modeGrp.append(el("span", "Mode", "group-label"));
+  const btnSingle = btn("Single-Key Raw: y = v(qᵀk)", () => { subMode = "single"; render(); });
+  const btnHull = btn("3-Key Softmax Convex Hull", () => { subMode = "hull"; render(); });
+  modeGrp.append(btnSingle, btnHull);
+
+  const presetGrp = el("div", "", "ctrl-group");
+  ctrlWrap.append(modeGrp, presetGrp);
+
+  const card = el("div", "", "card");
+  const kpiGrid = el("div", "", "kpi-grid");
+  const out = el("div", "", "out");
+
+  // Fixed 3-key & 3-value geometry for Convex Hull mode
+  const HULL_KEYS = [
+    { name: "k₁", vName: "v₁", deg: 25,  vx: 410, vy: 196 },
+    { name: "k₂", vName: "v₂", deg: 145, vx: 486, vy: 56 },
+    { name: "k₃", vName: "v₃", deg: 265, vx: 590, vy: 174 },
+  ];
+
+  function makeArrowDefs() {
+    const defs = svgEl("defs");
+    const specs = [
+      ["arr-q", "var(--q)"],
+      ["arr-k", "var(--k)"],
+      ["arr-v", "var(--v)"],
+    ];
+    for (const [id, fill] of specs) {
+      const m = svgEl("marker", { id, markerWidth: 7, markerHeight: 7, refX: 6, refY: 3.5, orient: "auto" });
+      m.append(svgEl("path", { d: "M0 0.5L6.8 3.5L0 6.5Z", fill }));
+      defs.append(m);
+    }
+    return defs;
+  }
+
+  function render() {
+    btnSingle.setAttribute("aria-pressed", String(subMode === "single"));
+    btnHull.setAttribute("aria-pressed", String(subMode === "hull"));
+    presetGrp.replaceChildren();
+    card.replaceChildren();
+    kpiGrid.replaceChildren();
+
+    if (subMode === "single") {
+      presetGrp.append(el("span", "Angle", "group-label"));
+      for (const [deg, lbl] of [[0, "0° Match"], [45, "45°"], [90, "90° Ortho"], [145, "145° Flip"]]) {
+        const b = btn(lbl, () => { singleAngle = deg; render(); });
+        b.setAttribute("aria-pressed", String(singleAngle === deg));
+        presetGrp.append(b);
+      }
+
+      const head = el("div", "", "card-head");
+      head.append(
+        el("span", "Single-key raw retrieval: rotate q on the unit circle and watch v scale or flip", "card-title"),
+        el("span", "y = (qᵀk) v", "pill v")
+      );
+
+      const sRow = el("div", "", "slider-row");
+      const sLbl = el("label", "Angle θ between q and k");
+      sLbl.htmlFor = "geo-angle";
+      const sInp = el("input");
+      sInp.id = "geo-angle";
+      sInp.type = "range";
+      sInp.min = "0";
+      sInp.max = "180";
+      sInp.step = "1";
+      sInp.value = String(singleAngle);
+      const sOut = el("output", `${singleAngle}°`);
+      sRow.append(sLbl, sInp, sOut);
+
+      const svgWrap = el("div", "", "svg-wrap");
+      const svg = svgEl("svg", { viewBox: "0 0 640 236", role: "img", "aria-label": "Unit circle query and key angle scaling value vector" });
+      svg.append(makeArrowDefs());
+
+      // Divider & panel labels
+      svg.append(
+        svgEl("text", { x: 160, y: 20, "text-anchor": "middle", "font-size": 13, "font-weight": 700 }, "Matching Space (ℝᵈᵏ)"),
+        svgEl("text", { x: 480, y: 20, "text-anchor": "middle", "font-size": 13, "font-weight": 700 }, "Value Space (ℝᵈᵛ)"),
+        svgEl("line", { x1: 320, y1: 12, x2: 320, y2: 224, stroke: "var(--line)", "stroke-dasharray": "4 4" })
+      );
+
+      // Left axes + circle
+      const cx = 160, cy = 128, R = 82;
+      svg.append(
+        svgEl("line", { x1: 52, y1: cy, x2: 268, y2: cy, stroke: "var(--line)", "stroke-dasharray": "3 3" }),
+        svgEl("line", { x1: cx, y1: 34, x2: cx, y2: 218, stroke: "var(--line)", "stroke-dasharray": "3 3" }),
+        svgEl("circle", { cx, cy, r: R, fill: "none", stroke: "var(--line)", "stroke-width": 1.4 })
+      );
+
+      // Fixed key k
+      svg.append(
+        svgEl("line", { x1: cx, y1: cy, x2: cx + R, y2: cy, stroke: "var(--k)", "stroke-width": 3, "marker-end": "url(#arr-k)" }),
+        svgEl("text", { x: cx + R + 12, y: cy + 5, class: "kt mono", "font-size": 14, "font-weight": 700 }, "k")
+      );
+
+      const arcEl = svgEl("path", { fill: "none", stroke: "var(--muted)", "stroke-width": 1.6 });
+      const thetaEl = svgEl("text", { class: "mt mono", "font-size": 12, "text-anchor": "middle" }, "θ");
+      const qLine = svgEl("line", { x1: cx, y1: cy, stroke: "var(--q)", "stroke-width": 3, "marker-end": "url(#arr-q)" });
+      const qLbl = svgEl("text", { class: "qt mono", "font-size": 14, "font-weight": 700, "text-anchor": "middle" }, "q");
+      const dotTxt = svgEl("text", { x: cx, y: 228, class: "mono", "font-size": 13, "font-weight": 700, "text-anchor": "middle" });
+      svg.append(arcEl, thetaEl, qLine, qLbl, dotTxt);
+
+      // Right axes + fixed dashed v + scaled y
+      const vx0 = 480, vy0 = 128, dvx = 46, dvy = -78;
+      svg.append(
+        svgEl("line", { x1: 360, y1: vy0, x2: 600, y2: vy0, stroke: "var(--line)", "stroke-dasharray": "3 3" }),
+        svgEl("line", { x1: vx0, y1: 34, x2: vx0, y2: 218, stroke: "var(--line)", "stroke-dasharray": "3 3" }),
+        svgEl("line", { x1: vx0, y1: vy0, x2: vx0 + dvx, y2: vy0 + dvy, stroke: "var(--v)", "stroke-width": 2, "stroke-dasharray": "5 4", opacity: 0.45, "marker-end": "url(#arr-v)" }),
+        svgEl("text", { x: vx0 + dvx + 12, y: vy0 + dvy + 2, class: "vt mono", "font-size": 14, "font-weight": 700 }, "v")
+      );
+      const yLine = svgEl("line", { x1: vx0, y1: vy0, stroke: "var(--v)", "stroke-width": 4, "marker-end": "url(#arr-v)" });
+      const originDot = svgEl("circle", { cx: vx0, cy: vy0, r: 3.5, fill: "var(--v)" });
+      const yTxt = svgEl("text", { x: vx0, y: 228, class: "vt mono", "font-size": 13, "font-weight": 700, "text-anchor": "middle" });
+      svg.append(yLine, originDot, yTxt);
+
+      svgWrap.append(svg);
+      card.append(head, sRow, svgWrap);
+
+      const updateSingle = () => {
+        const a = singleAngle;
+        const rad = (a * Math.PI) / 180;
+        const c = Math.cos(rad);
+        const s = Math.sin(rad);
+        const cleanC = Math.abs(c) < 1e-5 ? 0 : c;
+
+        sOut.textContent = `${a}°`;
+        qLine.setAttribute("x2", (cx + R * c).toFixed(2));
+        qLine.setAttribute("y2", (cy - R * s).toFixed(2));
+        qLbl.setAttribute("x", (cx + (R + 15) * c).toFixed(2));
+        qLbl.setAttribute("y", (cy - (R + 15) * s + 4).toFixed(2));
+        if (a > 2) {
+          arcEl.setAttribute("d", `M${cx + 28} ${cy} A28 28 0 0 0 ${(cx + 28 * c).toFixed(2)} ${(cy - 28 * s).toFixed(2)}`);
+          thetaEl.setAttribute("x", (cx + 42 * Math.cos(rad / 2)).toFixed(2));
+          thetaEl.setAttribute("y", (cy - 42 * Math.sin(rad / 2) + 4).toFixed(2));
+          thetaEl.style.visibility = "visible";
+        } else {
+          arcEl.setAttribute("d", "");
+          thetaEl.style.visibility = "hidden";
+        }
+        dotTxt.textContent = `qᵀk = cos(${a}°) = ${fmtSigned(cleanC, 2)}`;
+
+        if (Math.abs(cleanC) < 0.015) {
+          yLine.style.visibility = "hidden";
+        } else {
+          yLine.style.visibility = "visible";
+          yLine.setAttribute("x2", (vx0 + dvx * cleanC).toFixed(2));
+          yLine.setAttribute("y2", (vy0 + dvy * cleanC).toFixed(2));
+        }
+        yTxt.textContent = `y = (${fmtSigned(cleanC, 2)}) v`;
+
+        const regime =
+          a === 0 ? ["Exact match", "q", "Full value retrieved"] :
+          a < 90  ? ["Positive align", "q", "Scaled copy of v"] :
+          a === 90 ? ["Orthogonal", "", "Zero output (0·v)"] :
+                     ["Sign flipped!", "warn", "Raw dot product inverts v"];
+
+        kpiGrid.replaceChildren();
+        const kpis = [
+          ["Angle θ", `${a}°`, "‖q‖ = ‖k‖ = 1", "q"],
+          ["Dot Product qᵀk", fmtSigned(cleanC, 3), "Scalar gate", "k"],
+          ["Output Magnitude", `${Math.abs(cleanC).toFixed(2)} ‖v‖`, cleanC < 0 ? "Inverted direction" : "Along +v", cleanC < 0 ? "warn" : "v"],
+          ["Regime", regime[0], regime[2], regime[1]],
+        ];
+        for (const [k, v, sub, tone] of kpis) {
+          const cNode = el("div", "", `kpi-card${tone ? " " + tone : ""}`);
+          cNode.append(el("div", k, "kpi-k"), el("div", v, "kpi-v"), el("div", sub, "kpi-s"));
+          kpiGrid.append(cNode);
+        }
+
+        out.className = `out${cleanC < 0 ? " warn" : ""}`;
+        out.textContent =
+          a === 0 ? "Perfect alignment (θ = 0°): qᵀk = +1.00 retrieves the entire value v without distortion." :
+          a < 90  ? `Positive alignment (θ = ${a}°): qᵀk = ${fmtSigned(cleanC, 2)} returns a scaled copy of v. Switch to 3-Key Softmax Convex Hull to see how softmax eliminates sign flips.` :
+          a === 90 ? "Orthogonal vectors (θ = 90°): qᵀk = 0.00 — key k contributes nothing to the output." :
+                     `Negative alignment (θ = ${a}°): raw linear retrieval yields qᵀk = ${fmtSigned(cleanC, 2)}, flipping v into the opposite direction! Softmax prevents this by mapping all weights onto (0, 1).`;
+      };
+
+      sInp.addEventListener("input", () => { singleAngle = Number(sInp.value); updateSingle(); });
+      updateSingle();
+    } else {
+      // 3-Key Softmax Convex Hull mode
+      presetGrp.append(el("span", "Sharpness β", "group-label"));
+      for (const [bVal, lbl] of [[1.5, "Smooth (1.5)"], [3.2, "Balanced (3.2)"], [6.0, "Sharp (6.0)"]]) {
+        const b = btn(lbl, () => { hullBeta = bVal; render(); });
+        b.setAttribute("aria-pressed", String(hullBeta === bVal));
+        presetGrp.append(b);
+      }
+
+      const head = el("div", "", "card-head");
+      head.append(
+        el("span", "3-key softmax convex hull: slide or click the unit circle — output y never leaves conv(v₁, v₂, v₃)", "card-title"),
+        el("span", "α = softmax(β · qᵀkᵢ)", "pill q")
+      );
+
+      const sRow = el("div", "", "slider-row");
+      const sLbl = el("label", "Query angle θ_q (click circle or drag)");
+      sLbl.htmlFor = "hull-angle";
+      const sInp = el("input");
+      sInp.id = "hull-angle";
+      sInp.type = "range";
+      sInp.min = "0";
+      sInp.max = "360";
+      sInp.step = "1";
+      sInp.value = String(hullAngle);
+      const sOut = el("output", `${hullAngle}°`);
+      sRow.append(sLbl, sInp, sOut);
+
+      const svgWrap = el("div", "", "svg-wrap");
+      const svg = svgEl("svg", { viewBox: "0 0 640 236", role: "img", "aria-label": "Three unit keys and shaded convex hull of three values with softmax output point" });
+      svg.append(makeArrowDefs());
+
+      const cx = 160, cy = 128, R = 80;
+      svg.append(
+        svgEl("text", { x: 160, y: 20, "text-anchor": "middle", "font-size": 13, "font-weight": 700 }, "Matching Circle (click/drag q)"),
+        svgEl("text", { x: 486, y: 20, "text-anchor": "middle", "font-size": 13, "font-weight": 700 }, "Value Convex Hull conv(v₁, v₂, v₃)"),
+        svgEl("line", { x1: 320, y1: 12, x2: 320, y2: 224, stroke: "var(--line)", "stroke-dasharray": "4 4" }),
+        svgEl("circle", { cx, cy, r: R, fill: "none", stroke: "var(--line)", "stroke-width": 1.4 })
+      );
+
+      // Three keys on unit circle
+      for (const k of HULL_KEYS) {
+        const kr = (k.deg * Math.PI) / 180;
+        const kx = cx + R * Math.cos(kr);
+        const ky = cy - R * Math.sin(kr);
+        svg.append(
+          svgEl("line", { x1: cx, y1: cy, x2: kx.toFixed(2), y2: ky.toFixed(2), stroke: "var(--k)", "stroke-width": 2.4, "marker-end": "url(#arr-k)" }),
+          svgEl("text", { x: (cx + (R + 15) * Math.cos(kr)).toFixed(2), y: (cy - (R + 15) * Math.sin(kr) + 4).toFixed(2), class: "kt mono", "font-size": 13, "font-weight": 700, "text-anchor": "middle" }, k.name)
+        );
+      }
+
+      const qLine = svgEl("line", { x1: cx, y1: cy, stroke: "var(--q)", "stroke-width": 3, "marker-end": "url(#arr-q)" });
+      const qHandle = svgEl("circle", { r: 6, fill: "var(--q)", stroke: "var(--tile)", "stroke-width": 2, style: "cursor:grab" });
+      const qLbl = svgEl("text", { class: "qt mono", "font-size": 13, "font-weight": 700, "text-anchor": "middle" }, "q");
+      svg.append(qLine, qHandle, qLbl);
+
+      // Right side: shaded convex hull triangle
+      const triPts = HULL_KEYS.map(k => `${k.vx},${k.vy}`).join(" ");
+      svg.append(
+        svgEl("polygon", { points: triPts, fill: "var(--v-soft)", stroke: "var(--v)", "stroke-width": 1.8, "stroke-dasharray": "5 3" })
+      );
+      const hullLines = HULL_KEYS.map(k => {
+        const l = svgEl("line", { x1: k.vx, y1: k.vy, stroke: "var(--q)", "stroke-width": 1.2, "stroke-dasharray": "3 3", opacity: 0.55 });
+        svg.append(l);
+        return l;
+      });
+      for (const [idx, k] of HULL_KEYS.entries()) {
+        svg.append(svgEl("circle", { cx: k.vx, cy: k.vy, r: 5, fill: "var(--v)" }));
+        const dx = idx === 0 ? -16 : idx === 1 ? 0 : 16;
+        const dy = idx === 1 ? -11 : 4;
+        svg.append(svgEl("text", { x: k.vx + dx, y: k.vy + dy, class: "vt mono", "font-size": 13, "font-weight": 700, "text-anchor": "middle" }, k.vName));
+      }
+      const yRing = svgEl("circle", { r: 10, fill: "var(--q-soft)", stroke: "var(--q)", "stroke-width": 1.5 });
+      const yDot = svgEl("circle", { r: 4.8, fill: "var(--q)" });
+      const yLbl = svgEl("text", { class: "qt mono", "font-size": 12.5, "font-weight": 700, "text-anchor": "middle" }, "y");
+      const hullCaption = svgEl("text", { x: 486, y: 226, class: "mt mono", "font-size": 11.5, "text-anchor": "middle" }, "Strictly inside triangle: αᵢ > 0, Σαᵢ = 1");
+      svg.append(yRing, yDot, yLbl, hullCaption);
+
+      // Interactive pointer on matching circle
+      let dragging = false;
+      function setAngleFromEvent(evt) {
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width) return;
+        const sx = ((evt.clientX - rect.left) / rect.width) * 640;
+        const sy = ((evt.clientY - rect.top) / rect.height) * 236;
+        if (sx > 320 && !dragging) return;
+        let deg = Math.round((Math.atan2(cy - sy, sx - cx) * 180) / Math.PI);
+        if (deg < 0) deg += 360;
+        hullAngle = deg;
+        sInp.value = String(deg);
+        updateHull();
+      }
+      svg.addEventListener("pointerdown", e => {
+        const rect = svg.getBoundingClientRect();
+        const sx = rect.width ? ((e.clientX - rect.left) / rect.width) * 640 : 0;
+        if (sx <= 315) {
+          dragging = true;
+          setAngleFromEvent(e);
+        }
+      });
+      window.addEventListener("pointermove", e => { if (dragging) setAngleFromEvent(e); });
+      window.addEventListener("pointerup", () => { dragging = false; });
+
+      svgWrap.append(svg);
+      card.append(head, sRow, svgWrap);
+
+      const updateHull = () => {
+        const rad = (hullAngle * Math.PI) / 180;
+        const qx = Math.cos(rad);
+        const qy = Math.sin(rad);
+        sOut.textContent = `${hullAngle}°`;
+
+        qLine.setAttribute("x2", (cx + R * qx).toFixed(2));
+        qLine.setAttribute("y2", (cy - R * qy).toFixed(2));
+        qHandle.setAttribute("cx", (cx + R * qx).toFixed(2));
+        qHandle.setAttribute("cy", (cy - R * qy).toFixed(2));
+        qLbl.setAttribute("x", (cx + (R - 18) * qx).toFixed(2));
+        qLbl.setAttribute("y", (cy - (R - 18) * qy + 4).toFixed(2));
+
+        const dots = HULL_KEYS.map(k => {
+          const kr = (k.deg * Math.PI) / 180;
+          return qx * Math.cos(kr) + qy * Math.sin(kr);
+        });
+        const weights = softmax(dots.map(d => hullBeta * d));
+        const ox = HULL_KEYS.reduce((acc, k, i) => acc + weights[i] * k.vx, 0);
+        const oy = HULL_KEYS.reduce((acc, k, i) => acc + weights[i] * k.vy, 0);
+
+        yRing.setAttribute("cx", ox.toFixed(2));
+        yRing.setAttribute("cy", oy.toFixed(2));
+        yDot.setAttribute("cx", ox.toFixed(2));
+        yDot.setAttribute("cy", oy.toFixed(2));
+        yLbl.setAttribute("x", ox.toFixed(2));
+        yLbl.setAttribute("y", (oy - 13).toFixed(2));
+        hullLines.forEach((l, i) => {
+          l.setAttribute("x2", ox.toFixed(2));
+          l.setAttribute("y2", oy.toFixed(2));
+          l.setAttribute("opacity", (0.15 + 0.8 * weights[i]).toFixed(2));
+        });
+
+        kpiGrid.replaceChildren();
+        const kpis = [
+          ["Weight α₁ (v₁)", `${(weights[0] * 100).toFixed(1)}%`, `qᵀk₁ = ${fmtSigned(dots[0], 2)}`, weights[0] >= 0.5 ? "v" : ""],
+          ["Weight α₂ (v₂)", `${(weights[1] * 100).toFixed(1)}%`, `qᵀk₂ = ${fmtSigned(dots[1], 2)}`, weights[1] >= 0.5 ? "v" : ""],
+          ["Weight α₃ (v₃)", `${(weights[2] * 100).toFixed(1)}%`, `qᵀk₃ = ${fmtSigned(dots[2], 2)}`, weights[2] >= 0.5 ? "v" : ""],
+          ["Hull Sum Σαᵢ", weights.reduce((a, b) => a + b, 0).toFixed(3), `Sharpness β = ${hullBeta}`, "q"],
+        ];
+        for (const [k, v, sub, tone] of kpis) {
+          const cNode = el("div", "", `kpi-card${tone ? " " + tone : ""}`);
+          cNode.append(el("div", k, "kpi-k"), el("div", v, "kpi-v"), el("div", sub, "kpi-s"));
+          kpiGrid.append(cNode);
+        }
+
+        out.className = "out";
+        out.textContent = `y = ${weights[0].toFixed(3)}·v₁ + ${weights[1].toFixed(3)}·v₂ + ${weights[2].toFixed(3)}·v₃\nEvery weight αᵢ ∈ (0, 1) and Σαᵢ = 1, so y glides strictly inside the convex hull conv(v₁, v₂, v₃) — never extrapolating or flipping sign.`;
+      };
+
+      sInp.addEventListener("input", () => { hullAngle = Number(sInp.value); updateHull(); });
+      updateHull();
+    }
+  }
+
+  panel.append(ctrlWrap, card, kpiGrid, out);
+  render();
+}
+
+/* ============================================================================
+   TAB 2: SOFTMAX COMPETITION, TEMPERATURE τ & SHIFT INVARIANCE
+   ============================================================================ */
+function renderSoftmaxTab() {
+  let baseLogits = [2.0, 1.0, -1.0];
+  let temp = 1.0;
+  let shiftOffset = 0;
+
+  const ctrlWrap = el("div", "", "controls-wrap");
+  const actGrp = el("div", "", "ctrl-group");
+  actGrp.append(el("span", "Experiments", "group-label"));
+  const btnShift = btn("Shift all +3 (prove invariance)", () => {
+    shiftOffset = shiftOffset >= 9 ? 0 : shiftOffset + 3;
+    update();
+  });
+  const btnPeak = btn("Peaked [4, 1, −2]", () => { baseLogits = [4.0, 1.0, -2.0]; shiftOffset = 0; syncSliders(); update(); });
+  const btnTie = btn("Tied [1, 1, 1]", () => { baseLogits = [1.0, 1.0, 1.0]; shiftOffset = 0; syncSliders(); update(); });
+  const btnReset = btn("Reset", () => { baseLogits = [2.0, 1.0, -1.0]; temp = 1.0; shiftOffset = 0; syncSliders(); update(); });
+  actGrp.append(btnShift, btnPeak, btnTie, btnReset);
+  ctrlWrap.append(actGrp);
+
+  const split = el("div", "", "two-col");
+  const leftCard = el("div", "", "card");
+  const rightCard = el("div", "", "card");
+  split.append(leftCard, rightCard);
+
+  // Left card: 3 logit sliders + Temperature slider
+  const lHead = el("div", "", "card-head");
+  const shiftPill = el("span", "shift c = 0", "pill");
+  lHead.append(el("span", "Raw Logits zᵢ & Temperature τ", "card-title"), shiftPill);
+  leftCard.append(lHead);
+
+  const logitInputs = [];
+  const logitOutputs = [];
+  for (let i = 0; i < 3; i++) {
+    const row = el("div", "", "slider-row");
+    const lbl = el("label", `Key ${i + 1} logit z${["₁", "₂", "₃"][i]}`);
+    lbl.htmlFor = `sm-z-${i}`;
+    const inp = el("input");
+    inp.id = `sm-z-${i}`;
+    inp.type = "range";
+    inp.min = "-5";
+    inp.max = "5";
+    inp.step = "0.1";
+    inp.value = String(baseLogits[i]);
+    const o = el("output");
+    inp.addEventListener("input", () => {
+      baseLogits[i] = Number(inp.value);
+      update();
+    });
+    row.append(lbl, inp, o);
+    leftCard.append(row);
+    logitInputs.push(inp);
+    logitOutputs.push(o);
+  }
+
+  const tRow = el("div", "", "slider-row");
+  tRow.style.marginTop = ".5rem";
+  tRow.style.paddingTop = ".42rem";
+  tRow.style.borderTop = "1px solid var(--line)";
+  const tLbl = el("label", "Temperature τ");
+  tLbl.htmlFor = "sm-temp";
+  const tInp = el("input");
+  tInp.id = "sm-temp";
+  tInp.type = "range";
+  tInp.min = "0.2";
+  tInp.max = "5.0";
+  tInp.step = "0.1";
+  tInp.value = String(temp);
+  const tOut = el("output");
+  tInp.addEventListener("input", () => { temp = Number(tInp.value); update(); });
+  tRow.append(tLbl, tInp, tOut);
+  leftCard.append(tRow);
+
+  const tempTicks = el("div", "", "card-head");
+  tempTicks.style.margin = ".1rem 0 0";
+  tempTicks.append(
+    el("span", "0.2 Hard argmax", "pill warn"),
+    el("span", "1.0 Balanced", "pill q"),
+    el("span", "5.0 Uniform mean", "pill k")
+  );
+  leftCard.append(tempTicks);
+
+  // Right card: Probability bars & Self-gradient p_i(1-p_i) bars + live equation
+  const rHead = el("div", "", "card-head");
+  const regimePill = el("span", "", "pill q");
+  rHead.append(el("span", "Weights αᵢ & Self-Gradient αᵢ(1−αᵢ)", "card-title"), regimePill);
+  rightCard.append(rHead);
+
+  const barRefs = [];
+  for (let i = 0; i < 3; i++) {
+    const grp = el("div", "", "bar-group");
+    const hdr = el("div", "", "bar-hdr");
+    const lbl = el("span", `Value v${["₁", "₂", "₃"][i]}`, "lbl");
+    const nums = el("span", "", "nums");
+    hdr.append(lbl, nums);
+
+    const tracks = el("div", "", "dual-tracks");
+    const wWrap = el("div", "", "track-wrap");
+    const wCap = el("div", "", "track-cap");
+    const wPct = el("span", "");
+    wCap.append(el("span", `α${["₁", "₂", "₃"][i]}`), wPct);
+    const wTrack = el("div", "", "track");
+    const wFill = el("div", "", "fill-v");
+    wTrack.append(wFill);
+    wWrap.append(wCap, wTrack);
+
+    const gWrap = el("div", "", "track-wrap");
+    const gCap = el("div", "", "track-cap");
+    const gVal = el("span", "");
+    gCap.append(el("span", "p(1−p)"), gVal);
+    const gTrack = el("div", "", "track");
+    const gFill = el("div", "", "fill-q");
+    gTrack.append(gFill);
+    gWrap.append(gCap, gTrack);
+
+    tracks.append(wWrap, gWrap);
+    grp.append(hdr, tracks);
+    rightCard.append(grp);
+    barRefs.push({ nums, wPct, wFill, gVal, gFill });
+  }
+
+  const liveEq = el("div", "", "live-eq");
+  rightCard.append(liveEq);
+
+  const kpiGrid = el("div", "", "kpi-grid");
+  const out = el("div", "", "out");
+
+  function syncSliders() {
+    baseLogits.forEach((v, i) => { logitInputs[i].value = String(v); });
+    tInp.value = String(temp);
+  }
+
+  function update() {
+    const effLogits = baseLogits.map(v => v + shiftOffset);
+    const scaled = effLogits.map(v => v / temp);
+    const w = softmax(scaled);
+    const unshiftedW = softmax(baseLogits.map(v => v / temp));
+    const maxDiff = Math.max(...w.map((v, i) => Math.abs(v - unshiftedW[i])));
+
+    effLogits.forEach((v, i) => {
+      logitOutputs[i].textContent = shiftOffset ? `${v.toFixed(1)} (+${shiftOffset})` : v.toFixed(1);
+    });
+    tOut.textContent = `τ = ${temp.toFixed(1)}`;
+
+    shiftPill.textContent = shiftOffset ? `shifted +${shiftOffset} · Δα = ${maxDiff.toFixed(6)}` : "shift c = 0";
+    shiftPill.className = `pill ${shiftOffset ? "q" : ""}`;
+
+    const regime =
+      temp <= 0.45 ? ["Near argmax (peaked)", "warn"] :
+      temp >= 2.2  ? ["Near uniform (mean)", "k"] :
+                     ["Balanced competition", "q"];
+    regimePill.textContent = regime[0];
+    regimePill.className = `pill ${regime[1]}`;
+
+    w.forEach((p, i) => {
+      const grad = p * (1 - p);
+      barRefs[i].nums.textContent = `z/τ = ${scaled[i].toFixed(2)}`;
+      barRefs[i].wPct.textContent = `${(p * 100).toFixed(1)}%`;
+      barRefs[i].wFill.style.width = `${(p * 100).toFixed(2)}%`;
+      barRefs[i].gVal.textContent = grad.toFixed(3);
+      // Max of p(1-p) is 0.25 at p=0.5, scale bar against 0.25
+      barRefs[i].gFill.style.width = `${Math.min(100, (grad / 0.25) * 100).toFixed(2)}%`;
+    });
+
+    liveEq.textContent = `y = ${w[0].toFixed(3)}·v₁ + ${w[1].toFixed(3)}·v₂ + ${w[2].toFixed(3)}·v₃`;
+
+    const entropy = -w.reduce((acc, p) => acc + (p > 1e-12 ? p * Math.log(p) : 0), 0);
+    const effKeys = Math.exp(entropy);
+    const topGrad = Math.max(...w) * (1 - Math.max(...w));
+
+    kpiGrid.replaceChildren();
+    const kpis = [
+      ["Top Weight max(α)", `${(Math.max(...w) * 100).toFixed(1)}%`, `at τ = ${temp.toFixed(1)}`, Math.max(...w) > 0.96 ? "warn" : "v"],
+      ["Top Self-Grad p(1−p)", topGrad.toFixed(4), "max = 0.25 at p = 0.5", topGrad < 0.02 ? "warn" : "q"],
+      ["Effective Keys exp(H)", `${effKeys.toFixed(2)} / 3`, `Entropy H = ${entropy.toFixed(2)} nats`, "k"],
+      ["Shift Invariance", shiftOffset ? `Δα = 0.000000` : "Try +3 button", shiftOffset ? `z + ${shiftOffset} cancels in eᶜ` : "softmax(z+c) = softmax(z)", shiftOffset ? "q" : ""],
+    ];
+    for (const [k, v, sub, tone] of kpis) {
+      const c = el("div", "", `kpi-card${tone ? " " + tone : ""}`);
+      c.append(el("div", k, "kpi-k"), el("div", v, "kpi-v"), el("div", sub, "kpi-s"));
+      kpiGrid.append(c);
+    }
+
+    out.className = `out${topGrad < 0.02 ? " warn" : ""}`;
+    out.textContent =
+      shiftOffset
+        ? `Shift invariance proved! Adding c = +${shiftOffset} to every logit multiplies numerator and denominator by e^${shiftOffset}, leaving α = [${w.map(x => x.toFixed(3)).join(", ")}] bit-for-bit identical (max |Δα| = ${maxDiff.toExponential(1)}).`
+        : topGrad < 0.02
+          ? `Saturation warning (τ = ${temp.toFixed(1)}): top weight is ${(Math.max(...w) * 100).toFixed(1)}%, collapsing self-gradient p(1−p) to ${topGrad.toFixed(4)} → gradients vanish!`
+          : `At τ = ${temp.toFixed(1)}, effective keys = ${effKeys.toFixed(2)}/3 with healthy self-gradient p(1−p) = ${topGrad.toFixed(4)}. Click "Shift all +3" to verify softmax(z + c) = softmax(z).`;
+  }
+
+  panel.append(ctrlWrap, split, kpiGrid, out);
+  update();
+}
+
+/* ============================================================================
+   TAB 3: DRUNKARD'S WALK & √d_k SCALING RACE
+   ============================================================================ */
+function renderScalingTab() {
+  const DIMS = [4, 16, 64, 256, 512, 1024];
+  let dimIdx = 2; // 64
+  let walks = [];
+
+  function randNormal() {
+    return Math.sqrt(-2 * Math.log(Math.max(1e-12, Math.random()))) * Math.cos(2 * Math.PI * Math.random());
+  }
+
+  function resampleWalks() {
+    walks = Array.from({ length: 8 }, () => {
+      const arr = [0];
+      for (let i = 0; i < 1024; i++) arr.push(arr[i] + randNormal() * randNormal());
+      return arr;
+    });
+  }
+  resampleWalks();
+
+  const ctrlWrap = el("div", "", "controls-wrap");
+  const dimGrp = el("div", "", "ctrl-group");
+  dimGrp.append(el("span", "Head dim dₖ", "group-label"));
+  const dimBtns = DIMS.map((d, idx) => {
+    const b = btn(String(d), () => { dimIdx = idx; render(); });
+    dimGrp.append(b);
+    return b;
+  });
+  const actGrp = el("div", "", "ctrl-group");
+  const btnResample = btn("Resample 8 Walks", () => { resampleWalks(); render(); });
+  actGrp.append(btnResample);
+  ctrlWrap.append(dimGrp, actGrp);
+
+  const topGrid = el("div", "", "scaling-top");
+  const walkCard = el("div", "", "card");
+  const paraCard = el("div", "", "card");
+  topGrid.append(walkCard, paraCard);
+
+  const raceGrid = el("div", "", "race-grid");
+  const out = el("div", "", "out");
+
+  const SCALING_MODES = [
+    { key: "raw", title: "No scaling", sub: "Raw qᵀk", factor: d => Math.sqrt(d), tone: "bad", color: "var(--warn)", barCls: "fill-w" },
+    { key: "sqrt", title: "Divide by √dₖ", sub: "Standard (Var=1)", factor: () => 1, tone: "best", color: "var(--q)", barCls: "fill-q" },
+    { key: "linear", title: "Divide by dₖ", sub: "Over-scaled", factor: d => 1 / Math.sqrt(d), tone: "", color: "var(--k)", barCls: "fill-k" },
+  ];
+
+  function render() {
+    const dk = DIMS[dimIdx];
+    const sd = Math.sqrt(dk);
+    dimBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(i === dimIdx)));
+
+    // 1. Drunkard's Walk SVG
+    walkCard.replaceChildren();
+    const wHead = el("div", "", "card-head");
+    wHead.append(
+      el("span", `8 Box-Muller Walks: Σ qᵢkᵢ (dₖ = ${dk})`, "card-title"),
+      el("span", `±√dₖ = ±${sd.toFixed(1)}`, "pill v")
+    );
+    const walkWrap = el("div", "", "svg-wrap");
+    const wSvg = svgEl("svg", { viewBox: "0 0 410 176", role: "img", "aria-label": "Eight cumulative dot-product random walks against plus minus square root t envelope" });
+
+    const paths = walks.map(a => a.slice(0, dk + 1));
+    const maxAbs = Math.max(2.1 * sd, ...paths.flat().map(Math.abs)) * 1.1;
+    const X = t => 42 + (352 * t) / dk;
+    const Y = y => 86 - (68 * y) / maxAbs;
+
+    for (const v of [-sd, 0, sd]) {
+      wSvg.append(
+        svgEl("line", { x1: 42, x2: 394, y1: Y(v).toFixed(1), y2: Y(v).toFixed(1), stroke: "var(--line)", "stroke-dasharray": v ? "3 4" : "none" }),
+        svgEl("text", { x: 36, y: (Y(v) + 3.5).toFixed(1), "text-anchor": "end", "font-size": 10, class: "mt mono" }, v === 0 ? "0" : fmtSigned(v, 1))
+      );
+    }
+    wSvg.append(svgEl("path", { d: "M42 14 V156 H394", fill: "none", stroke: "var(--muted)", "stroke-width": 1.2 }));
+
+    // ±sqrt(t) envelope
+    for (const sign of [1, -1]) {
+      let d = "";
+      const steps = 64;
+      for (let i = 0; i <= steps; i++) {
+        const t = (dk * i) / steps;
+        d += `${i ? "L" : "M"}${X(t).toFixed(1)} ${Y(sign * Math.sqrt(t)).toFixed(1)} `;
+      }
+      wSvg.append(svgEl("path", { d, fill: "none", stroke: "var(--v)", "stroke-width": 1.9, "stroke-dasharray": "5 3" }));
+    }
+
+    // 8 walks (downsample cleanly when dk > 128)
+    const stride = dk > 256 ? 4 : dk > 64 ? 2 : 1;
+    paths.forEach((arr, j) => {
+      let d = "";
+      for (let i = 0; i <= dk; i += stride) {
+        d += `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(arr[i]).toFixed(1)} `;
+      }
+      if (dk % stride !== 0) d += `L${X(dk).toFixed(1)} ${Y(arr[dk]).toFixed(1)}`;
+      wSvg.append(
+        svgEl("path", { d, fill: "none", stroke: j === 0 ? "var(--q)" : "var(--k)", "stroke-width": j === 0 ? 2.2 : 1.15, opacity: j === 0 ? 1 : 0.42 }),
+        svgEl("circle", { cx: X(dk).toFixed(1), cy: Y(arr[dk]).toFixed(1), r: j === 0 ? 3 : 2, fill: j === 0 ? "var(--q)" : "var(--k)" })
+      );
+    });
+
+    for (const t of [0, dk / 2, dk]) {
+      wSvg.append(svgEl("text", { x: X(t).toFixed(1), y: 170, "text-anchor": "middle", "font-size": 10, class: "mt mono" }, String(t)));
+    }
+    wSvg.append(svgEl("text", { x: 46, y: 12, "font-size": 10, class: "mt" }, "Cumulative Σ qᵢkᵢ · dashed = ±√t (1-SD)"));
+    walkWrap.append(wSvg);
+    walkCard.append(wHead, walkWrap);
+
+    // Compute 3-way scaling results on fixed standardized scores [1.0, 0.5, -0.5]
+    const raceResults = SCALING_MODES.map(m => {
+      const f = m.factor(dk);
+      const z = [1.0, 0.5, -0.5].map(x => x * f);
+      const p = softmax(z);
+      const grad = p[0] * (1 - p[0]);
+      return { ...m, f, z, p, grad };
+    });
+
+    // 2. Parabola p(1-p) SVG
+    paraCard.replaceChildren();
+    const pHead = el("div", "", "card-head");
+    pHead.append(
+      el("span", "Sensitivity Curve: p(1 − p)", "card-title"),
+      el("span", "peak 0.25 at p = 0.5", "pill q")
+    );
+    const paraWrap = el("div", "", "svg-wrap");
+    const pSvg = svgEl("svg", { viewBox: "0 0 280 176", role: "img", "aria-label": "Softmax self-gradient parabola p times 1 minus p showing scaling dots" });
+
+    const px = p => 34 + 228 * p;
+    const py = g => 148 - (g / 0.27) * 124;
+
+    pSvg.append(
+      svgEl("line", { x1: 34, y1: 148, x2: 266, y2: 148, stroke: "var(--muted)", "stroke-width": 1.2 }),
+      svgEl("line", { x1: 34, y1: 20, x2: 34, y2: 148, stroke: "var(--muted)", "stroke-width": 1.2 }),
+      svgEl("line", { x1: 34, y1: py(0.25).toFixed(1), x2: 262, y2: py(0.25).toFixed(1), stroke: "var(--line)", "stroke-dasharray": "3 3" }),
+      svgEl("text", { x: 28, y: (py(0.25) + 3.5).toFixed(1), "text-anchor": "end", "font-size": 9.5, class: "mt mono" }, ".25"),
+      svgEl("text", { x: 28, y: 151, "text-anchor": "end", "font-size": 9.5, class: "mt mono" }, "0")
+    );
+
+    let paraD = "";
+    for (let i = 0; i <= 60; i++) {
+      const p = i / 60;
+      const g = p * (1 - p);
+      paraD += `${i ? "L" : "M"}${px(p).toFixed(1)} ${py(g).toFixed(1)} `;
+    }
+    pSvg.append(svgEl("path", { d: paraD, fill: "none", stroke: "var(--muted)", "stroke-width": 2 }));
+
+    for (const tick of [0, 0.5, 1]) {
+      pSvg.append(svgEl("text", { x: px(tick).toFixed(1), y: 164, "text-anchor": "middle", "font-size": 10, class: "mt mono" }, tick.toFixed(1)));
+    }
+    pSvg.append(svgEl("text", { x: 148, y: 174, "text-anchor": "middle", "font-size": 9.5, class: "mt" }, "Top attention weight p₁"));
+
+    // Plot 3 live dots
+    const dotLabels = [
+      { idx: 0, tag: "Raw", dy: -11 },
+      { idx: 1, tag: "÷√dₖ", dy: -11 },
+      { idx: 2, tag: "÷dₖ", dy: 15 },
+    ];
+    for (const item of dotLabels) {
+      const r = raceResults[item.idx];
+      const cxD = px(r.p[0]);
+      const cyD = py(r.grad);
+      pSvg.append(
+        svgEl("circle", { cx: cxD.toFixed(1), cy: cyD.toFixed(1), r: 6.2, fill: r.color, stroke: "var(--tile)", "stroke-width": 1.8 }),
+        svgEl("text", {
+          x: Math.min(252, Math.max(46, cxD)).toFixed(1),
+          y: Math.max(22, Math.min(142, cyD + item.dy)).toFixed(1),
+          "text-anchor": "middle",
+          "font-size": 10,
+          "font-weight": 700,
+          class: "mono",
+          fill: r.color,
+        }, item.tag)
+      );
+    }
+
+    paraWrap.append(pSvg);
+    paraCard.append(pHead, paraWrap);
+
+    // 3. Three-way Scaling Race cards
+    raceGrid.replaceChildren();
+    for (const r of raceResults) {
+      const rc = el("div", "", `race-card${r.tone ? " " + r.tone : ""}`);
+      const rh = el("div", "", "race-h");
+      rh.append(el("strong", r.title), el("span", `SD = ${r.f >= 1 ? r.f.toFixed(2) : r.f.toFixed(3)}`, "race-sd"));
+      rc.append(rh);
+      rc.append(el("div", `z = [${r.z.map(x => x.toFixed(2)).join(", ")}]`, "race-logits"));
+
+      for (let i = 0; i < 3; i++) {
+        const mb = el("div", "", "mini-bar");
+        const trk = el("div", "", "track");
+        const bar = el("div", "", r.barCls);
+        bar.style.width = `${(r.p[i] * 100).toFixed(1)}%`;
+        trk.append(bar);
+        mb.append(el("span", `v${["₁", "₂", "₃"][i]}`), trk, el("output", `${(r.p[i] * 100).toFixed(1)}%`));
+        rc.append(mb);
+      }
+
+      const rg = el("div", "", "race-grad");
+      const gStr = r.grad < 1e-4 ? r.grad.toExponential(1) : r.grad.toFixed(4);
+      const gStrong = el("strong", gStr);
+      gStrong.style.color = r.color;
+      rg.append(el("span", "p₁(1−p₁)"), gStrong);
+      rc.append(rg);
+      raceGrid.append(rc);
+    }
+
+    const rawR = raceResults[0];
+    const sqrtR = raceResults[1];
+    out.className = `out${rawR.grad < 0.01 ? " warn" : ""}`;
+    out.textContent =
+      `At dₖ = ${dk}: raw dot products accumulate variance dₖ (SD = ${sd.toFixed(2)}), pushing top weight to ${(rawR.p[0] * 100).toFixed(2)}% and crushing gradient p₁(1−p₁) to ${rawR.grad < 1e-4 ? rawR.grad.toExponential(2) : rawR.grad.toFixed(5)}.\n` +
+      `Dividing by √dₖ = ${sd.toFixed(2)} holds SD = 1.00 across every head size (gradient stays healthy at ${sqrtR.grad.toFixed(4)}); dividing by dₖ over-shrinks logits toward uniform 33.3%.`;
+  }
+
+  panel.append(ctrlWrap, topGrid, raceGrid, out);
+  render();
+}
+
+/* ============================================================================
+   TAB 4: MULTI-HEAD & CAUSAL MASK SANDBOX
+   ============================================================================ */
+function renderSentenceTab() {
+  const BASE_TOKENS = ["Alice", "gave", "Bob", "a", "book", ".", "He", "read"];
+  let tokenOrder = BASE_TOKENS.map((_, i) => i); // indices into BASE_TOKENS
+  let headMode = "coref"; // "raw" | "coref" | "syntax"
+  let causalMask = false;
+  let selectedPos = 6; // position in current order
+
+  // Content-only score functions S(qTok, kTok) — independent of array index so unmasked shuffle proves Attn(PX) = P*Attn(X)
+  function rawScore(qTok, kTok) {
+    if (qTok === kTok) return 3.6; // Identity trap!
+    const pairs = {
+      "Alice|Bob": 1.1, "Bob|Alice": 1.1,
+      "gave|read": 0.9, "read|gave": 0.9,
+      "book|read": 0.6, "read|book": 0.6,
+      "He|Bob": 0.5, "Bob|He": 0.5,
+      "a|book": 0.4, "book|a": 0.4,
+    };
+    return pairs[`${qTok}|${kTok}`] ?? -0.4;
+  }
+
+  function corefScore(qTok, kTok) {
+    const map = {
+      "He|Bob": 4.2, "He|Alice": 1.3, "He|He": 0.4,
+      "read|He": 2.9, "read|Bob": 2.4, "read|book": 1.1,
+      "gave|Alice": 3.0, "gave|Bob": 1.9,
+      "Bob|Bob": 2.2, "Bob|Alice": 0.9,
+      "Alice|Alice": 2.4,
+      "book|a": 2.0, "book|book": 1.8,
+      "a|book": 1.6, "a|a": 1.2,
+      ".|book": 1.5, ".|gave": 1.4, ".|.": 1.1,
+    };
+    return map[`${qTok}|${kTok}`] ?? -0.5;
+  }
+
+  function syntaxScore(qTok, kTok) {
+    const map = {
+      "read|book": 4.0, "read|gave": 1.6, "read|He": 1.3,
+      "gave|book": 3.4, "gave|Bob": 2.5, "gave|Alice": 2.1,
+      "book|gave": 2.6, "book|read": 2.5, "book|a": 1.9,
+      "He|read": 2.7, "He|gave": 1.2,
+      "Bob|gave": 2.8, "Bob|book": 1.4,
+      "Alice|gave": 3.1, "Alice|Alice": 0.9,
+      "a|book": 3.3,
+      ".|gave": 2.2, ".|read": 1.8,
+    };
+    return map[`${qTok}|${kTok}`] ?? -0.5;
+  }
+
+  const HEAD_META = {
+    raw:    { label: "Raw X·Xᵀ (Identity Trap)", scoreFn: rawScore,    note: "Without separate W_Q and W_K, every token matches ITSELF strongest (diagonal trap: xᵢᵀxᵢ ≥ xᵢᵀxⱼ), starving cross-token routing." },
+    coref:  { label: "Head 1: Coreference",      scoreFn: corefScore,  note: "Asymmetric QK routing links pronoun \"He\" → antecedent \"Bob\" (NOT \"Bob\" → \"He\"!), showing why W_QᵀW_K must be asymmetric." },
+    syntax: { label: "Head 2: Action / Syntax",  scoreFn: syntaxScore, note: "A parallel subspace specializes in verb–object syntax: \"read\" → \"book\" and \"gave\" → \"book\"/\"Bob\" simultaneously with Head 1." },
+  };
+
+  function isShuffled() {
+    return tokenOrder.some((v, i) => v !== i);
+  }
+
+  function shuffleTokens() {
+    const selectedTokId = tokenOrder[selectedPos];
+    // Deterministic-looking Fisher-Yates guaranteed to change order
+    const next = [...tokenOrder];
+    for (let i = next.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [next[i], next[j]] = [next[j], next[i]];
+    }
+    if (next.every((v, i) => v === tokenOrder[i])) [next[0], next[2]] = [next[2], next[0]];
+    tokenOrder = next;
+    // Track the same word so the user watches its weights stay identical!
+    selectedPos = tokenOrder.indexOf(selectedTokId);
+    render();
+  }
+
+  const ctrlWrap = el("div", "", "controls-wrap");
+  const modeGrp = el("div", "", "ctrl-group");
+  modeGrp.append(el("span", "Head", "group-label"));
+  const modeBtns = Object.entries(HEAD_META).map(([k, spec]) => {
+    const b = btn(spec.label, () => {
+      headMode = k;
+      const preferred = k === "syntax" ? "read" : "He";
+      const idx = tokenOrder.findIndex(id => BASE_TOKENS[id] === preferred);
+      if (idx >= 0) selectedPos = idx;
+      render();
+    });
+    modeGrp.append(b);
+    return [k, b];
+  });
+
+  const optGrp = el("div", "", "ctrl-group");
+  const btnMask = btn("", () => { causalMask = !causalMask; render(); }, "warn-on");
+  const btnShuffle = btn("Shuffle Word Order", shuffleTokens);
+  const btnRestore = btn("Restore Order", () => {
+    const selectedTokId = tokenOrder[selectedPos];
+    tokenOrder = BASE_TOKENS.map((_, i) => i);
+    selectedPos = tokenOrder.indexOf(selectedTokId);
+    render();
+  });
+  optGrp.append(btnMask, btnShuffle, btnRestore);
+  ctrlWrap.append(modeGrp, optGrp);
+
+  const mainGrid = el("div", "", "sent-grid");
+  const heatCard = el("div", "", "card");
+  const inspCard = el("div", "", "card");
+  mainGrid.append(heatCard, inspCard);
+
+  const out = el("div", "", "out");
+
+  function cellBg(weight) {
+    const alpha = Math.min(0.88, 0.06 + weight * 0.92);
+    return `rgba(15, 118, 110, ${alpha.toFixed(2)})`;
+  }
+
+  function render() {
+    for (const [k, b] of modeBtns) b.setAttribute("aria-pressed", String(k === headMode));
+    btnMask.textContent = causalMask ? "Causal Mask (−∞): ON" : "Causal Mask (−∞): OFF";
+    btnMask.setAttribute("aria-pressed", String(causalMask));
+    btnRestore.disabled = !isShuffled();
+
+    const toks = tokenOrder.map(id => BASE_TOKENS[id]);
+    const spec = HEAD_META[headMode];
+
+    // Compute 8x8 attention matrix
+    const mat = toks.map((qTok, i) => {
+      const logits = toks.map((kTok, j) => (causalMask && j > i ? -Infinity : spec.scoreFn(qTok, kTok)));
+      return softmax(logits);
+    });
+
+    // Left card: 8x8 Heatmap
+    heatCard.replaceChildren();
+    const hHead = el("div", "", "card-head");
+    hHead.append(
+      el("span", "8×8 Attention Matrix (click any query row)", "card-title"),
+      el("span", isShuffled() ? (causalMask ? "Shuffled + Causal" : "Shuffled · Equivariant!") : "Original order", `pill ${isShuffled() && !causalMask ? "q" : causalMask ? "warn" : ""}`)
+    );
+
+    const tbl = el("table", "", "heatmap-table");
+    const thead = el("thead");
+    const hr = el("tr");
+    hr.append(el("th", "Q \\ K", "corner"));
+    for (const kTok of toks) hr.append(el("th", kTok));
+    thead.append(hr);
+
+    const tbody = el("tbody");
+    toks.forEach((qTok, i) => {
+      const tr = el("tr", "", i === selectedPos ? "selected-row" : "");
+      const rh = el("th", qTok, "row-hdr");
+      rh.title = `Inspect query "${qTok}"`;
+      rh.addEventListener("click", () => { selectedPos = i; render(); });
+      tr.append(rh);
+
+      mat[i].forEach((w, j) => {
+        const masked = causalMask && j > i;
+        const td = el("td", masked ? "−∞" : w >= 0.01 ? w.toFixed(2).replace(/^0/, "") : ".00", masked ? "masked" : "");
+        if (!masked) {
+          td.style.background = cellBg(w);
+          td.style.color = w > 0.44 ? "#fffdf7" : "var(--ink)";
+        }
+        td.addEventListener("click", () => { selectedPos = i; render(); });
+        tr.append(td);
+      });
+      tbody.append(tr);
+    });
+    tbl.append(thead, tbody);
+    heatCard.append(hHead, tbl);
+
+    // Right card: Selected Query Inspector
+    const qTok = toks[selectedPos];
+    const rowW = mat[selectedPos];
+    inspCard.replaceChildren();
+    const iHead = el("div", "", "card-head");
+    iHead.append(
+      el("span", `Query "${qTok}" (pos ${selectedPos})`, "card-title"),
+      el("span", `Σα = ${rowW.reduce((a, b) => a + b, 0).toFixed(2)}`, "pill q")
+    );
+    inspCard.append(iHead);
+
+    toks.forEach((kTok, j) => {
+      const masked = causalMask && j > selectedPos;
+      const w = rowW[j];
+      const r = el("div", "", `insp-row${masked ? " is-masked" : ""}`);
+      const trk = el("div", "", "track");
+      const fill = el("div", "", headMode === "raw" && j === selectedPos ? "fill-w" : "fill-v");
+      fill.style.width = `${(w * 100).toFixed(1)}%`;
+      trk.append(fill);
+      r.append(el("span", kTok, "tok-k"), trk, el("output", masked ? "−∞→0" : `${(w * 100).toFixed(1)}%`));
+      inspCard.append(r);
+    });
+
+    // Top-3 weighted blend
+    const ranked = toks
+      .map((t, j) => ({ t, w: rowW[j] }))
+      .filter(x => x.w >= 0.01)
+      .sort((a, b) => b.w - a.w)
+      .slice(0, 3);
+    const blend = el("div", `y("${qTok}") ≈ ${ranked.map(x => `${x.w.toFixed(2)}·v("${x.t}")`).join(" + ")}`, "live-eq");
+    blend.style.fontSize = ".76rem";
+    inspCard.append(blend);
+
+    out.className = `out${headMode === "raw" ? " warn" : ""}`;
+    const permLine = isShuffled()
+      ? (causalMask
+          ? `Shuffled WITH causal mask: order now matters because keys at j > ${selectedPos} are masked to −∞ before softmax!`
+          : `Permutation equivariance proved! Word order is shuffled, yet query "${qTok}" assigns the EXACT same weights to every word — pure unmasked attention is a set operator!`)
+      : `Tip: click "Shuffle Word Order" with Causal Mask OFF to prove "${qTok}" keeps identical weights per word (Attn(PX) = P·Attn(X)), then toggle Causal Mask ON!`;
+    out.textContent = `${spec.note}\n${permLine}`;
+  }
+
+  panel.append(ctrlWrap, mainGrid, out);
+  render();
+}
+
+/* ============================================================================
+   ROUTING & FOCUS MODES
+   ============================================================================ */
+const MODES = [
+  [
+    "geometry",
+    "Retrieval Geometry",
+    "Retrieval geometry & softmax convex hull",
+    "Rotate query q to see single-key scaling & sign-flips, then switch to 3-key softmax to watch y stay strictly inside conv(v₁, v₂, v₃).",
+    renderGeometryTab,
+  ],
+  [
+    "softmax",
+    "Softmax & Temperature",
+    "Softmax competition, temperature τ & shift invariance",
+    "Adjust logits and temperature τ to compare hard argmax vs. uniform mean, inspect p(1−p) gradients, and verify shift invariance (+3).",
+    renderSoftmaxTab,
+  ],
+  [
+    "scaling",
+    "√dₖ Scaling & Walk",
+    "Drunkard's walk variance & √dₖ saturation lab",
+    "Watch 8 Box-Muller walks grow along ±√t, compare No scaling vs. ÷√dₖ vs. ÷dₖ, and track gradient health on the p(1−p) parabola.",
+    renderScalingTab,
+  ],
+  [
+    "sentence",
+    "Multi-Head & Causal Mask",
+    "Multi-head routing, permutation equivariance & causal masking",
+    "Compare Raw X·Xᵀ self-match traps against specialized heads, shuffle words to test order-blindness, and toggle pre-softmax −∞ masking.",
+    renderSentenceTab,
+  ],
+];
+
+const ALIASES = {
+  geometry: "geometry",
+  hull: "geometry",
+  convex: "geometry",
+  retrieval: "geometry",
+  softmax: "softmax",
+  temp: "softmax",
+  temperature: "softmax",
+  scaling: "scaling",
+  walk: "scaling",
+  sqrt: "scaling",
+  saturation: "scaling",
+  sentence: "sentence",
+  multihead: "sentence",
+  mask: "sentence",
+  causal: "sentence",
+};
+
+let currentKey = null;
+let currentFocused = null;
+const tabBtns = MODES.map(([key, label]) => [key, btn(label, () => renderMode(key, false))]);
+tabsNav.append(...tabBtns.map(([, b]) => b));
+
+function parseHash(raw) {
+  const cleaned = raw.replace(/^#/, "").trim().toLowerCase();
+  const focused = cleaned.endsWith("-only");
+  const base = focused ? cleaned.slice(0, -5) : cleaned;
+  const key = ALIASES[base] ?? "geometry";
+  return { key, focused };
+}
+
+function renderMode(key, focused) {
+  const [mode, label, focusedTitle, focusedSubtitle, setup] =
+    MODES.find(([c]) => c === key) ?? MODES[0];
+  if (mode === currentKey && focused === currentFocused) return;
+  currentKey = mode;
+  currentFocused = focused;
+
+  rootMain.dataset.focused = String(focused);
+  if (focused) {
+    labTitle.textContent = focusedTitle;
+    labBadge.textContent = `Focused lab · ${label}`;
+    labSubtitle.textContent = focusedSubtitle;
+  } else {
+    labTitle.textContent = "Attention as differentiable memory lab";
+    labBadge.textContent = "";
+    labSubtitle.textContent = "Explore retrieval geometry & convex hulls, softmax temperature & shift invariance, √dₖ variance scaling, and multi-head causal attention.";
+  }
+
+  for (const [c, b] of tabBtns) b.setAttribute("aria-pressed", String(c === mode));
+  panel.replaceChildren();
+  setup({ focused });
+}
+
+function applyHash() {
+  const { key, focused } = parseHash(location.hash);
+  renderMode(key, focused);
+}
+
+window.addEventListener("hashchange", applyHash);
+applyHash();
+</script>
+</body>
+</html>

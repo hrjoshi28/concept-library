@@ -34,6 +34,17 @@ Build PyTorch from computational first principles — bridging cleanly from NumP
 | **III. Hardware, Memory & LLM Primitives** | 09–12 | Async CPU/GPU/MPS execution, 4-bucket VRAM accounting, AMP & checkpointing, RoPE & GQA KV-Cache, Online Tiled FlashAttention |
 | **IV. Compilation, Architecture & Scaling** | 13–17 | `torch.compile` & `torch.profiler`, `c10::Dispatcher` / `meta` / safe checkpoints & `NaN` forensics, JVP vs VJP & `torch.func`, Distributed Collectives / FSDP2 / Megatron TP, and an end-to-end mini-Transformer capstone |
 
+## ML foundations
+
+[**ML Foundations — First-Principles Theory & Geometry Track**](ML%20Foundations/index.md)
+
+Discover *why* modern machine learning and Transformer primitives had to exist before memorizing a single equation — blending geometric intuition, clean derivations, runnable NumPy checks, and interactive visual labs. [Start at Chapter 01 →](ML%20Foundations/01%20-%20Attention%20as%20Differentiable%20Memory.md)
+
+| Stage | Chapters | What you internalize |
+| --- | --- | --- |
+| **I. Attention & Transformer Geometry** | 01 *(live)* · 02–04 *(planned)* | Attention as differentiable associative memory (`Q`/`K`/`V`, convex-hull softmax, drunkard's walk $\sqrt{d_k}$, outer-product matrix memory, multi-head subspaces, permutation equivariance & causal masking), followed by positional geometry, Transformer blocks, and linear/SSM memory |
+| **II. Learning, Information & Scaling** | 05–07 *(planned)* | Cross-entropy & next-token prediction, optimization geometry (`Momentum`/`AdamW`), and compute-optimal scaling laws |
+
 ## Coding prep
 
 [**Data Structures and Algorithms**](DSA/index.md)
