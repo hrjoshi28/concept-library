@@ -15,7 +15,8 @@
   [src$="distributed-collectives-fsdp.svg"],
   [src$="attention-three-spaces-and-circuits.svg"],
   [src$="attention-memory-and-subspaces.svg"],
-  [src$="attention-symmetry-and-masking.svg"]
+  [src$="attention-symmetry-and-masking.svg"],
+  [src$="transformer-2017-architecture.svg"]
 ) {
   display: block;
   max-width: 100%;
@@ -36,7 +37,8 @@
 .markdown-rendered p:has(> a.internal-link[href*="autograd-dag-lab.htm"]),
 .markdown-rendered p:has(> a.internal-link[href*="training-memory-lab.htm"]),
 .markdown-rendered p:has(> a.internal-link[href*="distributed-scaling-lab.htm"]),
-.markdown-rendered p:has(> a.internal-link[href*="attention-memory-lab.htm"]) {
+.markdown-rendered p:has(> a.internal-link[href*="attention-memory-lab.htm"]),
+.markdown-rendered p:has(> a.internal-link[href*="transformer-architecture-lab.htm"]) {
   display: none;
 }
 

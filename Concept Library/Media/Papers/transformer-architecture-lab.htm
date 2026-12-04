@@ -1,0 +1,1231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transformer Architecture &amp; Shape/Param Lab (Vaswani 2017 vs Modern LLM)</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #0f766e;
+    --on: #fffdf7;
+    --code-bg: #eef2ec;
+    --badge-bg: rgba(15, 118, 110, 0.10);
+
+    /* 6-category architecture grammar matching transformer-2017-architecture.svg */
+    --c-emb: #1d4ed8;       --c-emb-soft: #e1ecfe;
+    --c-pos: #6d28d9;       --c-pos-soft: #ede9fe;
+    --c-attn: #0f766e;      --c-attn-soft: #d9f2ee;
+    --c-ffn: #b45309;       --c-ffn-soft: #fef0dc;
+    --c-norm: #3f5f55;      --c-norm-soft: #e7efe9;
+    --c-out: #a33b35;       --c-out-soft: #faeae8;
+    --c-sum: #175c51;       --c-sum-soft: #d3ece2;
+
+    font: 13.5px/1.4 system-ui, -apple-system, sans-serif;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #2d5148;
+    --accent: #54d4bf;
+    --on: #102521;
+    --code-bg: #15211f;
+    --badge-bg: rgba(84, 212, 191, 0.14);
+
+    --c-emb: #85b3ff;       --c-emb-soft: rgba(133, 179, 255, 0.16);
+    --c-pos: #c4b5fd;       --c-pos-soft: rgba(196, 181, 253, 0.16);
+    --c-attn: #54d4bf;      --c-attn-soft: rgba(84, 212, 191, 0.16);
+    --c-ffn: #f6b35c;       --c-ffn-soft: rgba(246, 179, 92, 0.16);
+    --c-norm: #9bc0b3;      --c-norm-soft: rgba(155, 192, 179, 0.16);
+    --c-out: #f8aca5;       --c-out-soft: rgba(248, 172, 165, 0.16);
+    --c-sum: #54d4bf;       --c-sum-soft: rgba(84, 212, 191, 0.16);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #192725;
+      --tile: #233331;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #2d5148;
+      --accent: #54d4bf;
+      --on: #102521;
+      --code-bg: #15211f;
+      --badge-bg: rgba(84, 212, 191, 0.14);
+
+      --c-emb: #85b3ff;     --c-emb-soft: rgba(133, 179, 255, 0.16);
+      --c-pos: #c4b5fd;     --c-pos-soft: rgba(196, 181, 253, 0.16);
+      --c-attn: #54d4bf;    --c-attn-soft: rgba(84, 212, 191, 0.16);
+      --c-ffn: #f6b35c;     --c-ffn-soft: rgba(246, 179, 92, 0.16);
+      --c-norm: #9bc0b3;    --c-norm-soft: rgba(155, 192, 179, 0.16);
+      --c-out: #f8aca5;     --c-out-soft: rgba(248, 172, 165, 0.16);
+      --c-sum: #54d4bf;     --c-sum-soft: rgba(84, 212, 191, 0.16);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: transparent; }
+
+  main {
+    padding: .68rem .82rem .72rem;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+
+  /* Header */
+  .lab-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: .2rem .6rem;
+    margin-bottom: .36rem;
+  }
+  h1 {
+    font: 400 clamp(1.08rem, 2.5vw, 1.32rem)/1.15 Georgia, serif;
+    margin: 0;
+    color: var(--ink);
+  }
+  .sub-hint {
+    font-size: .74rem;
+    color: var(--muted);
+  }
+
+  /* Compact Config Bar */
+  .config-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .3rem .55rem;
+    padding: .36rem .5rem;
+    margin-bottom: .5rem;
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .6rem;
+  }
+  .cfg-group {
+    display: inline-flex;
+    align-items: center;
+    gap: .2rem;
+    flex-wrap: nowrap;
+  }
+  .cfg-lbl {
+    font: 700 .66rem/1 system-ui, sans-serif;
+    letter-spacing: .03em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-right: .08rem;
+  }
+  .cfg-btn {
+    min-height: 1.52rem;
+    font: 600 .71rem/1.1 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: .38rem;
+    padding: .16rem .38rem;
+    cursor: pointer;
+    transition: border-color .12s ease, background-color .12s ease, color .12s ease;
+    white-space: nowrap;
+  }
+  .cfg-btn:hover { border-color: var(--accent); }
+  .cfg-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+    font-weight: 700;
+  }
+  .era-btn {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-weight: 700;
+    font-size: .71rem;
+  }
+  .era-btn.modern[aria-pressed="true"] {
+    background: var(--c-pos);
+    border-color: var(--c-pos);
+    color: #fffdf7;
+  }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* 2-Column Workspace */
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1.03fr) minmax(0, 1.05fr);
+    gap: .54rem;
+    align-items: stretch;
+  }
+
+  .pane {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .68rem;
+    padding: .5rem .56rem;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  /* Left Interactive Architecture Diagram */
+  .diag-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .4rem;
+    margin-bottom: .3rem;
+    align-items: center;
+  }
+  .col-tag {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .2rem;
+    font: 700 .71rem/1.1 system-ui, sans-serif;
+    color: var(--ink);
+    padding: .16rem .34rem;
+    border-radius: .38rem;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    min-width: 0;
+  }
+  .col-tag .mini-pill {
+    font: 700 .62rem ui-monospace, Menlo, monospace;
+    color: var(--accent);
+    white-space: nowrap;
+  }
+  .col-tag.dropped {
+    opacity: .58;
+    border-style: dashed;
+  }
+  .col-tag.dropped .mini-pill { color: var(--c-out); }
+
+  .diag-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: .3rem .4rem;
+    position: relative;
+    min-width: 0;
+  }
+
+  .stack-box {
+    display: flex;
+    flex-direction: column;
+    gap: .28rem;
+    padding: .28rem;
+    border: 1.2px dashed var(--line);
+    border-radius: .5rem;
+    background: var(--paper);
+    position: relative;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .stack-box.dropped {
+    opacity: .56;
+  }
+  .stack-cap {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font: 700 .63rem/1 ui-monospace, Menlo, monospace;
+    color: var(--muted);
+    padding: 0 .1rem;
+  }
+
+  .blk {
+    position: relative;
+    width: 100%;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: .08rem;
+    padding: .28rem .36rem;
+    border-radius: .44rem;
+    border: 1.3px solid var(--line);
+    background: var(--tile);
+    color: var(--ink);
+    cursor: pointer;
+    transition: transform .1s ease, box-shadow .12s ease, border-color .12s ease, opacity .15s ease;
+    font: inherit;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .blk:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .08);
+  }
+  .blk-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .2rem;
+    min-width: 0;
+  }
+  .blk-name {
+    font: 700 .7rem/1.15 system-ui, sans-serif;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .blk-step {
+    font: 700 .59rem/1 ui-monospace, Menlo, monospace;
+    padding: .09rem .24rem;
+    border-radius: 999px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+  .blk-sub {
+    font: 600 .62rem/1.15 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Category color coding on blocks */
+  .blk[data-cat="emb"]  { background: var(--c-emb-soft);  border-color: var(--c-emb); }
+  .blk[data-cat="pos"]  { background: var(--c-pos-soft);  border-color: var(--c-pos); }
+  .blk[data-cat="attn"] { background: var(--c-attn-soft); border-color: var(--c-attn); }
+  .blk[data-cat="ffn"]  { background: var(--c-ffn-soft);  border-color: var(--c-ffn); }
+  .blk[data-cat="norm"] { background: var(--c-norm-soft); border-color: var(--c-norm); }
+  .blk[data-cat="out"]  { background: var(--c-out-soft);  border-color: var(--c-out); }
+  .blk[data-cat="sum"]  { background: var(--c-sum-soft);  border-color: var(--c-sum); }
+
+  .blk[data-cat="emb"]  .blk-name { color: var(--c-emb); }
+  .blk[data-cat="pos"]  .blk-name { color: var(--c-pos); }
+  .blk[data-cat="attn"] .blk-name { color: var(--c-attn); }
+  .blk[data-cat="ffn"]  .blk-name { color: var(--c-ffn); }
+  .blk[data-cat="norm"] .blk-name { color: var(--c-norm); }
+  .blk[data-cat="out"]  .blk-name { color: var(--c-out); }
+  .blk[data-cat="sum"]  .blk-name { color: var(--c-sum); }
+
+  .blk[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px var(--ink), 0 3px 8px rgba(0, 0, 0, .12);
+    z-index: 2;
+  }
+  .blk[aria-pressed="true"] .blk-step {
+    background: var(--ink);
+    color: var(--tile);
+    border-color: var(--ink);
+  }
+  .blk.is-dropped {
+    border-style: dashed;
+    opacity: .68;
+  }
+
+  .span-2 { grid-column: 1 / -1; }
+
+  .bridge-note {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    padding: .24rem .36rem;
+    border-radius: .42rem;
+    background: var(--c-attn-soft);
+    border: 1px dashed var(--c-attn);
+    color: var(--c-attn);
+    font: 700 .66rem/1.15 ui-monospace, Menlo, monospace;
+    text-align: center;
+  }
+  .bridge-note.dropped {
+    background: var(--paper);
+    border-color: var(--line);
+    color: var(--muted);
+  }
+
+  .flow-caption {
+    margin-top: auto;
+    padding-top: .34rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font: 600 .66rem/1.2 system-ui, sans-serif;
+    color: var(--muted);
+  }
+
+  /* Right Inspector Card */
+  .insp-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .28rem .4rem;
+    padding-bottom: .36rem;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: .4rem;
+  }
+  .insp-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: .34rem;
+    min-width: 0;
+  }
+  .step-pill {
+    font: 700 .67rem/1 ui-monospace, Menlo, monospace;
+    padding: .18rem .42rem;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--tile);
+    white-space: nowrap;
+  }
+  .insp-title {
+    font: 700 .92rem/1.18 system-ui, sans-serif;
+    color: var(--ink);
+    margin: 0;
+  }
+  .cat-pill {
+    font: 700 .67rem/1 ui-monospace, Menlo, monospace;
+    padding: .18rem .46rem;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .cat-pill[data-cat="emb"]  { background: var(--c-emb-soft);  border-color: var(--c-emb);  color: var(--c-emb); }
+  .cat-pill[data-cat="pos"]  { background: var(--c-pos-soft);  border-color: var(--c-pos);  color: var(--c-pos); }
+  .cat-pill[data-cat="attn"] { background: var(--c-attn-soft); border-color: var(--c-attn); color: var(--c-attn); }
+  .cat-pill[data-cat="ffn"]  { background: var(--c-ffn-soft);  border-color: var(--c-ffn);  color: var(--c-ffn); }
+  .cat-pill[data-cat="norm"] { background: var(--c-norm-soft); border-color: var(--c-norm); color: var(--c-norm); }
+  .cat-pill[data-cat="out"]  { background: var(--c-out-soft);  border-color: var(--c-out);  color: var(--c-out); }
+  .cat-pill[data-cat="sum"]  { background: var(--c-sum-soft);  border-color: var(--c-sum);  color: var(--c-sum); }
+
+  .sec-lbl {
+    font: 700 .64rem/1 system-ui, sans-serif;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    color: var(--muted);
+    margin-bottom: .18rem;
+  }
+  .why-text {
+    font-size: .8rem;
+    line-height: 1.38;
+    color: var(--ink);
+    margin: 0 0 .44rem;
+  }
+
+  /* Shape Flow Box */
+  .shape-box {
+    background: var(--code-bg);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .38rem .48rem;
+    margin-bottom: .44rem;
+  }
+  .shape-flow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.15fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: .22rem;
+    font: 700 .71rem/1.25 ui-monospace, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  .shape-node {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .36rem;
+    padding: .22rem .3rem;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .shape-node small {
+    display: block;
+    font: 600 .59rem/1.1 system-ui, sans-serif;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: .08rem;
+  }
+  .shape-arr { color: var(--accent); font-weight: 800; font-size: .78rem; }
+
+  /* Live Params KPI Grid */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .38rem;
+    margin-bottom: .44rem;
+  }
+  .kpi {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: .48rem;
+    padding: .34rem .46rem;
+    min-width: 0;
+  }
+  .kpi-val {
+    font: 700 .92rem/1.2 ui-monospace, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    margin: .08rem 0 .06rem;
+  }
+  .kpi-formula {
+    font: 600 .66rem/1.2 ui-monospace, Menlo, monospace;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+
+  /* 2017 vs Modern LLM Diff Card */
+  .diff-card {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    padding: .38rem .48rem;
+    margin-bottom: .44rem;
+  }
+  .diff-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .36rem;
+    margin-top: .18rem;
+  }
+  .diff-col {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .38rem;
+    padding: .28rem .38rem;
+    font-size: .72rem;
+    line-height: 1.3;
+  }
+  .diff-col.active-era {
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .diff-col.modern.active-era {
+    border-color: var(--c-pos);
+    box-shadow: inset 0 0 0 1px var(--c-pos);
+  }
+  .diff-badge {
+    display: inline-block;
+    font: 700 .6rem/1 ui-monospace, Menlo, monospace;
+    padding: .1rem .3rem;
+    border-radius: 999px;
+    margin-bottom: .16rem;
+    background: var(--c-attn-soft);
+    color: var(--c-attn);
+  }
+  .diff-col.modern .diff-badge {
+    background: var(--c-pos-soft);
+    color: var(--c-pos);
+  }
+
+  /* Total Model Footer */
+  .total-footer {
+    margin-top: auto;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .24rem .5rem;
+    padding: .36rem .48rem;
+    border-radius: .48rem;
+    background: var(--c-sum-soft);
+    border: 1px solid var(--c-sum);
+    font: 700 .73rem/1.2 ui-monospace, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+  }
+  .total-footer .tot-main { color: var(--c-sum); font-size: .82rem; }
+  .total-footer .tot-meta { color: var(--muted); font-size: .68rem; font-weight: 600; }
+
+  @media (max-width: 680px) {
+    .workspace { grid-template-columns: 1fr; }
+    .shape-flow { grid-template-columns: 1fr; }
+    .shape-arr { text-align: center; transform: rotate(90deg); }
+    .diff-grid, .kpi-row { grid-template-columns: 1fr; }
+  }
+</style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
+<main id="lab-root">
+  <div class="lab-head">
+    <h1>Transformer Architecture &amp; Tensor Shape Tracer</h1>
+    <span class="sub-hint">Click any block to trace shapes, parameter counts &amp; 2017 → Llama-3 diffs</span>
+  </div>
+
+  <!-- Compact Config Bar -->
+  <div class="config-bar" role="region" aria-label="Transformer configuration controls">
+    <div class="cfg-group" id="grp-dmodel" role="group" aria-label="Model dimension d_model">
+      <span class="cfg-lbl">d_model</span>
+    </div>
+    <div class="cfg-group" id="grp-heads" role="group" aria-label="Attention heads h">
+      <span class="cfg-lbl">Heads h</span>
+    </div>
+    <div class="cfg-group" id="grp-layers" role="group" aria-label="Number of layers N">
+      <span class="cfg-lbl">Layers N</span>
+    </div>
+    <div class="cfg-group" id="grp-vocab" role="group" aria-label="Vocabulary size V">
+      <span class="cfg-lbl">Vocab V</span>
+    </div>
+    <div class="cfg-group" id="grp-era" role="group" aria-label="Architecture era toggle">
+      <span class="cfg-lbl">Arch</span>
+    </div>
+  </div>
+
+  <!-- Two-Column Interactive Workspace -->
+  <div class="workspace">
+    <!-- Left: Interactive Clickable Encoder-Decoder Diagram -->
+    <section class="pane" aria-label="Interactive Transformer block diagram">
+      <div class="diag-head">
+        <div class="col-tag" id="enc-col-tag">
+          <span>Encoder Stack</span>
+          <span class="mini-pill" id="enc-col-pill">N=6 · Bidir</span>
+        </div>
+        <div class="col-tag" id="dec-col-tag">
+          <span>Decoder Stack</span>
+          <span class="mini-pill" id="dec-col-pill">N=6 · Causal</span>
+        </div>
+      </div>
+
+      <div class="diag-grid" id="diagram-grid">
+        <!-- Row 1: Bridge status (left) | Output Linear (right) -->
+        <div class="bridge-note" id="bridge-note">Memory H → K, V Bridge</div>
+        <button type="button" class="blk" data-id="output" data-cat="out"></button>
+
+        <!-- Row 2: Encoder N× Stack (left) | Decoder N× Stack (right) -->
+        <div class="stack-box" id="enc-stack-box">
+          <div class="stack-cap"><span>ENCODER BLOCK</span><span id="enc-nx-lbl">6×</span></div>
+          <button type="button" class="blk" data-id="enc-ffn" data-cat="ffn"></button>
+          <button type="button" class="blk" data-id="enc-norm" data-cat="norm"></button>
+          <button type="button" class="blk" data-id="enc-mha" data-cat="attn"></button>
+        </div>
+
+        <div class="stack-box" id="dec-stack-box">
+          <div class="stack-cap"><span>DECODER BLOCK</span><span id="dec-nx-lbl">6×</span></div>
+          <button type="button" class="blk" data-id="dec-ffn" data-cat="ffn"></button>
+          <button type="button" class="blk" data-id="dec-cross" data-cat="attn"></button>
+          <button type="button" class="blk" data-id="dec-masked" data-cat="attn"></button>
+        </div>
+
+        <!-- Row 3: Positional Encoding (full width) -->
+        <button type="button" class="blk span-2" data-id="pos" data-cat="pos"></button>
+
+        <!-- Row 4: Input Tokenization & Embedding (full width) -->
+        <button type="button" class="blk span-2" data-id="emb" data-cat="emb"></button>
+
+        <!-- Row 5: Full Stack Summary (full width) -->
+        <button type="button" class="blk span-2" data-id="summary" data-cat="sum"></button>
+      </div>
+
+      <div class="flow-caption">
+        <span>↑ Classic bottom-to-top Vaswani dataflow</span>
+        <span id="flow-shape-hint">d_k = 64 · d_ff = 2048</span>
+      </div>
+    </section>
+
+    <!-- Right: Live Inspector Card -->
+    <section class="pane" aria-label="Selected block inspector" aria-live="polite">
+      <div class="insp-head">
+        <div class="insp-title-wrap">
+          <span class="step-pill" id="insp-step">Step 3</span>
+          <h2 class="insp-title" id="insp-title">Encoder: Multi-Head Self-Attention</h2>
+        </div>
+        <span class="cat-pill" id="insp-cat" data-cat="attn">Attention</span>
+      </div>
+
+      <div class="sec-lbl">Why it exists</div>
+      <p class="why-text" id="insp-why"></p>
+
+      <div class="sec-lbl">Exact Tensor Shape Flow</div>
+      <div class="shape-box">
+        <div class="shape-flow">
+          <div class="shape-node"><small>In</small><span id="sh-in"></span></div>
+          <span class="shape-arr" aria-hidden="true">→</span>
+          <div class="shape-node"><small>Internal</small><span id="sh-mid"></span></div>
+          <span class="shape-arr" aria-hidden="true">→</span>
+          <div class="shape-node"><small>Out</small><span id="sh-out"></span></div>
+        </div>
+      </div>
+
+      <div class="sec-lbl">Live Parameter Count</div>
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="sec-lbl" id="kpi-1-lbl">Per Layer</div>
+          <div class="kpi-val" id="kpi-1-val"></div>
+          <div class="kpi-formula" id="kpi-1-eq"></div>
+        </div>
+        <div class="kpi">
+          <div class="sec-lbl" id="kpi-2-lbl">Stack Total</div>
+          <div class="kpi-val" id="kpi-2-val"></div>
+          <div class="kpi-formula" id="kpi-2-eq"></div>
+        </div>
+      </div>
+
+      <div class="sec-lbl">2017 Vaswani vs Modern LLM (Llama-3) Diff</div>
+      <div class="diff-card">
+        <div class="diff-grid">
+          <div class="diff-col" id="diff-2017">
+            <span class="diff-badge">2017 Vaswani</span>
+            <div id="diff-2017-txt"></div>
+          </div>
+          <div class="diff-col modern" id="diff-modern">
+            <span class="diff-badge">Modern (Llama-3)</span>
+            <div id="diff-modern-txt"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="total-footer">
+        <span class="tot-main" id="tot-params"></span>
+        <span class="tot-meta" id="tot-meta"></span>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+const state = {
+  dModel: 512,
+  heads: 8,
+  layers: 6,
+  vocab: 32000,
+  era: "2017", // "2017" | "modern"
+  selected: "enc-mha",
+};
+
+const DMODEL_OPTS = [
+  { val: 128, label: "128" },
+  { val: 512, label: "512 (Base)" },
+  { val: 1024, label: "1024 (Big)" },
+];
+const HEAD_OPTS = [4, 8, 16];
+const LAYER_OPTS = [2, 6];
+const VOCAB_OPTS = [
+  { val: 1000, label: "1K" },
+  { val: 32000, label: "32K" },
+];
+const ERA_OPTS = [
+  { val: "2017", label: "2017 Vaswani", cls: "era-btn" },
+  { val: "modern", label: "Modern LLM (Llama-3)", cls: "era-btn modern" },
+];
+
+function fmtCount(n) {
+  if (n === 0) return "0";
+  if (n >= 1e9) return `${(n / 1e9).toFixed(2).replace(/\.00$/, "")}B`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(2).replace(/\.00$/, "")}M`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(n);
+}
+
+function fmtExact(n) {
+  return n.toLocaleString("en-US");
+}
+
+function computeModel(s) {
+  const d = s.dModel;
+  const h = s.heads;
+  const dk = d / h;
+  const N = s.layers;
+  const V = s.vocab;
+  const dff = 4 * d;
+  // Llama-3 style SwiGLU hidden dim (~8/3 d_model rounded to multiple of 64)
+  const dSwiglu = Math.max(64, Math.round((8 * d) / 3 / 64) * 64);
+  const nKv = Math.max(1, Math.floor(h / 4));
+
+  // 2017 Vaswani Encoder-Decoder (canonical weight matrices + LayerNorm gamma/beta, 3-way tied W_E)
+  const emb2017 = V * d;
+  const encMha2017 = 4 * d * d;
+  const encNorm2017 = 2 * (2 * d); // 2 Post-LN sublayers per encoder block
+  const encFfn2017 = 2 * d * dff;
+  const decMasked2017 = 4 * d * d;
+  const decCross2017 = 4 * d * d;
+  const decFfn2017 = 2 * d * dff;
+  const decNorm2017 = 3 * (2 * d); // 3 Post-LN sublayers per decoder block
+  const out2017 = 0; // Weight-tied W_E^T
+  const total2017 =
+    emb2017 +
+    N * (encMha2017 + encNorm2017 + encFfn2017) +
+    N * (decMasked2017 + decCross2017 + decFfn2017 + decNorm2017) +
+    out2017;
+
+  // Modern LLM (Llama-3 style Decoder-Only: Pre-RMSNorm, RoPE, GQA, SwiGLU, untied LM head)
+  const embMod = V * d;
+  const gqaMod = 2 * d * d + 2 * d * (nKv * dk); // W_Q, W_O + smaller W_K, W_V
+  const rmsNormLayerMod = 2 * d; // 2 Pre-RMSNorm (gamma only) per decoder block
+  const swigluMod = 3 * d * dSwiglu; // W_gate, W_up, W_down (bias-free)
+  const outMod = V * d; // Untied LM head
+  const finalRmsMod = d;
+  const totalMod =
+    embMod +
+    N * (gqaMod + rmsNormLayerMod + swigluMod) +
+    finalRmsMod +
+    outMod;
+
+  // Forward FLOPs per token at T=512 (2 * non-emb active matmuls + attention 4*N*T*d)
+  const T = 512;
+  const activeMatmul2017 = total2017 - emb2017 + V * d; // includes output proj matmul
+  const flopsPerTok2017 = 2 * activeMatmul2017 + N * 6 * T * d;
+  const activeMatmulMod = totalMod - embMod;
+  const flopsPerTokMod = 2 * activeMatmulMod + N * 4 * T * d;
+
+  return {
+    d, h, dk, N, V, dff, dSwiglu, nKv, T,
+    emb2017, encMha2017, encNorm2017, encFfn2017,
+    decMasked2017, decCross2017, decFfn2017, decNorm2017, out2017, total2017,
+    embMod, gqaMod, rmsNormLayerMod, swigluMod, outMod, finalRmsMod, totalMod,
+    flopsPerTok2017, flopsPerTokMod,
+  };
+}
+
+function getBlocks(m, era) {
+  const isMod = era === "modern";
+  const tot = isMod ? m.totalMod : m.total2017;
+  const pct = p => (tot > 0 ? `${((100 * p) / tot).toFixed(1)}% of model` : "0%");
+
+  return {
+    "emb": {
+      id: "emb",
+      step: "Step 1",
+      cat: "emb",
+      catLabel: "Embedding",
+      title: "Input Tokenization & Embedding",
+      cardName: "1. Input Tokenization & Embedding",
+      cardSub: isMod ? `Lookup (V=${fmtCount(m.V)} × ${m.d}) · untied` : `Lookup (V=${fmtCount(m.V)} × ${m.d}) × √${m.d}`,
+      dropped: false,
+      why: isMod
+        ? "Maps discrete BPE token IDs into continuous d_model vectors without √d_model rescaling (RoPE does not add to the residual stream)."
+        : "Maps discrete subword token IDs into dense d_model vectors and scales by √d_model so semantic norms aren't swamped by added positional sines.",
+      shapeIn: `(B, T) int`,
+      shapeMid: `W_E ∈ ℝ^(${fmtCount(m.V)}×${m.d})`,
+      shapeOut: `(B, T, ${m.d})`,
+      k1Lbl: "Embedding Table",
+      k1Val: fmtCount(isMod ? m.embMod : m.emb2017),
+      k1Eq: `V × d_model = ${fmtExact(m.V)} × ${m.d}`,
+      k2Lbl: "Model Share",
+      k2Val: pct(isMod ? m.embMod : m.emb2017),
+      k2Eq: isMod ? "Untied from LM head" : "3-way tied (Src = Tgt = Out)",
+      diff2017: "Scales lookup by √d_model; shares one W_E across encoder, decoder & output softmax.",
+      diffModern: "Drops √d_model scaling; usually unties input embeddings from the LM head (large 128K vocab).",
+    },
+    "pos": {
+      id: "pos",
+      step: "Step 2",
+      cat: "pos",
+      catLabel: "Position",
+      title: isMod ? "Rotary Positional Embedding (RoPE)" : "Sinusoidal Positional Encoding",
+      cardName: isMod ? "2. Rotary Position (RoPE)" : "2. Sinusoidal Positional Encoding",
+      cardSub: isMod ? `0 params · rotates Q, K in ℝ^${m.dk}` : `0 params · fixed sin/cos + residual`,
+      dropped: false,
+      why: isMod
+        ? "Injects relative token distance directly into Q and K dot products via 2D rotations inside every attention layer, preserving shift invariance."
+        : "Injects token order into permutation-equivariant self-attention using fixed multi-frequency sin/cos waves so relative offsets are linear transforms.",
+      shapeIn: isMod ? `Q, K: (B, ${m.h}, T, ${m.dk})` : `X: (B, T, ${m.d})`,
+      shapeMid: isMod ? `R_θ(m) 2D rotation pairs` : `+ PE(pos, 2i) sin/cos`,
+      shapeOut: isMod ? `(B, ${m.h}, T, ${m.dk})` : `(B, T, ${m.d})`,
+      k1Lbl: "Learned Params",
+      k1Val: "0",
+      k1Eq: isMod ? "Analytic θᵢ = 10000^(−2i/d_k)" : "Analytic sin/cos table (0 grad)",
+      k2Lbl: "Model Share",
+      k2Val: "0.0%",
+      k2Eq: "Deterministic — zero learned weights",
+      diff2017: "Additive fixed sin/cos vector added once to token embeddings at the bottom of the stack.",
+      diffModern: "RoPE rotates Q and K pairs inside every attention block — better long-context extrapolation.",
+    },
+    "enc-mha": {
+      id: "enc-mha",
+      step: "Step 3",
+      cat: "attn",
+      catLabel: "Attention",
+      title: "Encoder: Multi-Head Self-Attention",
+      cardName: "3. Enc: Self-Attention",
+      cardSub: isMod ? "Dropped in Decoder-Only LLMs" : `h=${m.h}, d_k=${m.dk} · 4·d²=${fmtCount(m.encMha2017)}`,
+      dropped: isMod,
+      why: isMod
+        ? "Removed in Decoder-Only LLMs: prompt tokens are processed causally by the same Decoder stack instead of a separate bidirectional Encoder."
+        : "Lets every source token attend bidirectionally to all other source tokens in parallel across h independent representation subspaces.",
+      shapeIn: `(B, T_s, ${m.d})`,
+      shapeMid: `(B, ${m.h}, T_s, ${m.dk}) → (B, ${m.h}, T_s, T_s)`,
+      shapeOut: isMod ? `N/A (0 layers)` : `(B, T_s, ${m.d})`,
+      k1Lbl: "Per Encoder Layer",
+      k1Val: isMod ? "0" : fmtCount(m.encMha2017),
+      k1Eq: isMod ? "Removed in Decoder-Only" : `4 × d_model² = 4 × ${m.d}²`,
+      k2Lbl: `Across N=${m.N} Layers`,
+      k2Val: isMod ? "0" : fmtCount(m.N * m.encMha2017),
+      k2Eq: isMod ? "0.0% of model" : `${m.N} × ${fmtCount(m.encMha2017)} (${pct(m.N * m.encMha2017)})`,
+      diff2017: "Full bidirectional MHA (Q, K, V from source) builds contextual Encoder Memory H.",
+      diffModern: "Dropped: modern LLMs unify prompt encoding and generation in a single causal Decoder stack.",
+    },
+    "enc-norm": {
+      id: "enc-norm",
+      step: "Step 4",
+      cat: "norm",
+      catLabel: "Add & Norm",
+      title: isMod ? "Pre-RMSNorm & Residual Stream" : "Encoder: Add & LayerNorm",
+      cardName: isMod ? "4. Norm: Pre-RMSNorm (Dec)" : "4. Enc: Add & LayerNorm",
+      cardSub: isMod ? `γ only (no mean/β) · ${fmtCount(m.rmsNormLayerMod)}/blk` : `Post-LN (γ, β) · ${fmtCount(m.encNorm2017)}/blk`,
+      dropped: false,
+      why: isMod
+        ? "Normalizes sublayer inputs by root-mean-square before attention/FFN, keeping an unobstructed residual highway so deep stacks train without warmup hacks."
+        : "Stabilizes activation variance after each residual addition (LayerNorm(x + Sublayer(x))), preventing exploding/vanishing signals across N layers.",
+      shapeIn: `(B, T, ${m.d})`,
+      shapeMid: isMod ? `x + F(RMSNorm(x))` : `LayerNorm(x + F(x))`,
+      shapeOut: `(B, T, ${m.d})`,
+      k1Lbl: "Per Block (2 Norms)",
+      k1Val: fmtCount(isMod ? m.rmsNormLayerMod : m.encNorm2017),
+      k1Eq: isMod ? `2 × d_model (γ only)` : `2 × (2·d_model) (γ & β)`,
+      k2Lbl: `All N=${m.N} Layers`,
+      k2Val: fmtCount(isMod ? m.N * m.rmsNormLayerMod + m.finalRmsMod : m.N * m.encNorm2017),
+      k2Eq: isMod ? `Includes final RMSNorm (+${m.d})` : `${m.N} Enc blocks (${pct(m.N * m.encNorm2017)})`,
+      diff2017: "Post-LN LayerNorm (subtracts mean, divides by std, applies γ & β); requires LR warmup.",
+      diffModern: "Pre-RMSNorm (skips mean subtraction & β bias; ~10–15% faster & far stabler at 70B+ scale).",
+    },
+    "enc-ffn": {
+      id: "enc-ffn",
+      step: "Step 5",
+      cat: "ffn",
+      catLabel: "Feed-Forward",
+      title: "Encoder: Feed-Forward (d_ff = 4·d_model)",
+      cardName: "5. Enc: FFN (4·d_model)",
+      cardSub: isMod ? "Dropped in Decoder-Only LLMs" : `2·d·d_ff = ${fmtCount(m.encFfn2017)}/blk`,
+      dropped: isMod,
+      why: isMod
+        ? "Removed along with the Encoder stack; all position-wise nonlinear capacity lives in the Decoder's SwiGLU FFN layers."
+        : "Applies the same 2-layer ReLU MLP independently to every token, expanding to 4·d_model to store factual features and nonlinear transformations.",
+      shapeIn: `(B, T_s, ${m.d})`,
+      shapeMid: `(B, T_s, ${m.dff}) [ReLU]`,
+      shapeOut: isMod ? `N/A (0 layers)` : `(B, T_s, ${m.d})`,
+      k1Lbl: "Per Encoder Layer",
+      k1Val: isMod ? "0" : fmtCount(m.encFfn2017),
+      k1Eq: isMod ? "Removed in Decoder-Only" : `2 × ${m.d} × ${m.dff} = 8·d²`,
+      k2Lbl: `Across N=${m.N} Layers`,
+      k2Val: isMod ? "0" : fmtCount(m.N * m.encFfn2017),
+      k2Eq: isMod ? "0.0% of model" : `${m.N} × ${fmtCount(m.encFfn2017)} (${pct(m.N * m.encFfn2017)})`,
+      diff2017: "2-layer ReLU MLP (W₁, W₂ with bias) expanding d_model → 4·d_model → d_model.",
+      diffModern: "Encoder removed; Decoder replaces ReLU MLP with bias-free gated SwiGLU.",
+    },
+    "dec-masked": {
+      id: "dec-masked",
+      step: "Step 6",
+      cat: "attn",
+      catLabel: "Attention",
+      title: isMod ? "Decoder: Causal Grouped-Query Attn (GQA)" : "Decoder: Masked Self-Attention",
+      cardName: isMod ? "6. Dec: Causal GQA Attn" : "6. Dec: Masked Self-Attn",
+      cardSub: isMod ? `Q:${m.h} / KV:${m.nKv} · ${fmtCount(m.gqaMod)}/blk` : `Causal −∞ mask · ${fmtCount(m.decMasked2017)}/blk`,
+      dropped: false,
+      why: isMod
+        ? "Enforces autoregressive causality with an upper-triangular −∞ mask while sharing fewer K, V heads across Q groups to slash inference KV-cache memory."
+        : "Adds an upper-triangular −∞ mask before softmax so target position t can only attend to positions ≤ t, preserving autoregressive causality during parallel training.",
+      shapeIn: `(B, T_t, ${m.d})`,
+      shapeMid: isMod
+        ? `Q:(B,${m.h},T,${m.dk}) KV:(B,${m.nKv},T,${m.dk})`
+        : `(B, ${m.h}, T_t, ${m.dk}) + causal mask`,
+      shapeOut: `(B, T_t, ${m.d})`,
+      k1Lbl: "Per Decoder Layer",
+      k1Val: fmtCount(isMod ? m.gqaMod : m.decMasked2017),
+      k1Eq: isMod ? `2·d² + 2·d·(${m.nKv}·${m.dk}) (GQA)` : `4 × d_model² = 4 × ${m.d}²`,
+      k2Lbl: `Across N=${m.N} Layers`,
+      k2Val: fmtCount(m.N * (isMod ? m.gqaMod : m.decMasked2017)),
+      k2Eq: `${m.N} layers (${pct(m.N * (isMod ? m.gqaMod : m.decMasked2017))})`,
+      diff2017: "Standard MHA (1 K, V head per Q head) — full KV cache during decoding.",
+      diffModern: `GQA shares ${m.nKv} KV head(s) across ${m.h} Q heads: ~${Math.round(m.h / m.nKv)}× smaller KV cache with near-MHA quality.`,
+    },
+    "dec-cross": {
+      id: "dec-cross",
+      step: "Step 7",
+      cat: "attn",
+      catLabel: "Attention",
+      title: "Decoder: Cross-Attention (K, V ← Enc)",
+      cardName: "7. Dec: Cross-Attention",
+      cardSub: isMod ? "Dropped (single causal stream)" : `Q←Dec, K,V←H · ${fmtCount(m.decCross2017)}/blk`,
+      dropped: isMod,
+      why: isMod
+        ? "Eliminated in Decoder-Only LLMs: prompt and completion share one causal token sequence so self-attention handles conditioning directly."
+        : "Bridges the two stacks by letting each Decoder query attend over all Encoder Memory H keys and values, aligning target generation with the source.",
+      shapeIn: isMod ? `N/A (no Encoder H)` : `Q:(B,T_t,${m.d}) · H:(B,T_s,${m.d})`,
+      shapeMid: isMod ? `Unified causal self-attn` : `Scores (B, ${m.h}, T_t, T_s)`,
+      shapeOut: isMod ? `N/A (0 layers)` : `(B, T_t, ${m.d})`,
+      k1Lbl: "Per Decoder Layer",
+      k1Val: isMod ? "0" : fmtCount(m.decCross2017),
+      k1Eq: isMod ? "Removed in Decoder-Only" : `4 × d_model² (W_Q, W_K, W_V, W_O)`,
+      k2Lbl: `Across N=${m.N} Layers`,
+      k2Val: isMod ? "0" : fmtCount(m.N * m.decCross2017),
+      k2Eq: isMod ? "0.0% of model" : `${m.N} layers (${pct(m.N * m.decCross2017)})`,
+      diff2017: "Dedicated cross-attention sublayer in every Decoder block reads Encoder Memory H.",
+      diffModern: "Dropped in Llama-3/GPT: conditioning happens via causal self-attention over prefix tokens.",
+    },
+    "dec-ffn": {
+      id: "dec-ffn",
+      step: "Step 8",
+      cat: "ffn",
+      catLabel: "Feed-Forward",
+      title: isMod ? "Decoder: SwiGLU Feed-Forward" : "Decoder: Feed-Forward",
+      cardName: isMod ? "8. Dec: SwiGLU FFN" : "8. Dec: Feed-Forward",
+      cardSub: isMod ? `3 proj (d_h=${m.dSwiglu}) · ${fmtCount(m.swigluMod)}/blk` : `2·d·d_ff = ${fmtCount(m.decFfn2017)}/blk`,
+      dropped: false,
+      why: isMod
+        ? "Uses a multiplicative SiLU gate (SiLU(xW_g) ⊙ xW_u)W_d with ~2.67·d_model hidden width, delivering higher perplexity efficiency per parameter than ReLU."
+        : "Transforms each attended target token through a 2-layer ReLU MLP (d_model → 4·d_model → d_model) — accounting for the largest share of non-embedding weights.",
+      shapeIn: `(B, T_t, ${m.d})`,
+      shapeMid: isMod ? `(B, T_t, ${m.dSwiglu}) [SiLU gate]` : `(B, T_t, ${m.dff}) [ReLU]`,
+      shapeOut: `(B, T_t, ${m.d})`,
+      k1Lbl: "Per Decoder Layer",
+      k1Val: fmtCount(isMod ? m.swigluMod : m.decFfn2017),
+      k1Eq: isMod ? `3 × ${m.d} × ${m.dSwiglu} (bias-free)` : `2 × ${m.d} × ${m.dff} = 8·d²`,
+      k2Lbl: `Across N=${m.N} Layers`,
+      k2Val: fmtCount(m.N * (isMod ? m.swigluMod : m.decFfn2017)),
+      k2Eq: `${m.N} layers (${pct(m.N * (isMod ? m.swigluMod : m.decFfn2017))})`,
+      diff2017: "2-matrix ReLU MLP (W₁, W₂) with hidden width 4·d_model and additive biases.",
+      diffModern: "3-matrix bias-free SwiGLU (W_gate, W_up, W_down) with ~8/3·d_model hidden width (iso-param).",
+    },
+    "output": {
+      id: "output",
+      step: "Step 9",
+      cat: "out",
+      catLabel: "Output",
+      title: isMod ? "Output LM Head (Untied Linear + Softmax)" : "Output Linear & Weight Tying",
+      cardName: isMod ? "9. Output LM Head" : "9. Output Linear (Tied)",
+      cardSub: isMod ? `Untied W_out (+${fmtCount(m.outMod)})` : `Weight-tied W_Eᵀ (0 extra params)`,
+      dropped: false,
+      why: isMod
+        ? "Projects final Pre-RMSNorm hidden states to vocabulary logits using a dedicated unembedding matrix W_out, letting input and output spaces specialize."
+        : "Projects Decoder hidden states to vocabulary logits using the transposed embedding matrix W_Eᵀ, saving V·d_model parameters while regularizing rare tokens.",
+      shapeIn: `(B, T_t, ${m.d})`,
+      shapeMid: `Logits (B, T_t, ${fmtCount(m.V)})`,
+      shapeOut: `Probs (B, T_t, ${fmtCount(m.V)})`,
+      k1Lbl: "Extra Learned Params",
+      k1Val: fmtCount(isMod ? m.outMod : m.out2017),
+      k1Eq: isMod ? `V × d_model (separate W_out)` : `0 extra (reuses W_Eᵀ = ${fmtCount(m.emb2017)})`,
+      k2Lbl: "Model Share",
+      k2Val: pct(isMod ? m.outMod : m.out2017),
+      k2Eq: isMod ? "Dedicated unembedding head" : "Saves 100% of LM head weights",
+      diff2017: "Ties W_out = W_Eᵀ (0 extra params); critical when V·d is a huge fraction of a 65M model.",
+      diffModern: "Usually unties W_out from W_E (e.g., Llama-3 8B/70B) for better next-token logit expressivity.",
+    },
+    "summary": {
+      id: "summary",
+      step: "All Steps",
+      cat: "sum",
+      catLabel: "Full Stack",
+      title: "Full Stack Summary (Total Params & FLOPs)",
+      cardName: "10. Full Stack Summary — Total Params & FLOPs",
+      cardSub: isMod
+        ? `Total ${fmtCount(m.totalMod)} · ~${fmtCount(m.flopsPerTokMod)} FLOPs/tok (T=512)`
+        : `Total ${fmtCount(m.total2017)} · ~${fmtCount(m.flopsPerTok2017)} FLOPs/tok (T=512)`,
+      dropped: false,
+      why: isMod
+        ? `Decoder-Only stack (${m.N} layers, d=${m.d}, GQA ${m.h}/${m.nKv}, SwiGLU ${m.dSwiglu}) concentrates 100% of layer parameters into one unified autoregressive backbone.`
+        : `Complete Encoder–Decoder (${m.N}+${m.N} layers, d=${m.d}, h=${m.h}, d_ff=${m.dff}): Decoder holds 4/7 of block weights because of its extra Cross-Attention sublayer.`,
+      shapeIn: isMod ? `Tokens (B, T)` : `Src (B,T_s) + Tgt (B,T_t)`,
+      shapeMid: isMod ? `${m.N}× Dec (B, T, ${m.d})` : `${m.N}× Enc → H → ${m.N}× Dec`,
+      shapeOut: `Probs (B, T, ${fmtCount(m.V)})`,
+      k1Lbl: "Total Parameters",
+      k1Val: fmtCount(tot),
+      k1Eq: isMod
+        ? `Emb ${fmtCount(m.embMod)} + Dec ${fmtCount(m.N * (m.gqaMod + m.rmsNormLayerMod + m.swigluMod) + m.finalRmsMod)} + Head ${fmtCount(m.outMod)}`
+        : `Emb ${fmtCount(m.emb2017)} + Enc ${fmtCount(m.N * (m.encMha2017 + m.encNorm2017 + m.encFfn2017))} + Dec ${fmtCount(m.N * (m.decMasked2017 + m.decCross2017 + m.decFfn2017 + m.decNorm2017))}`,
+      k2Lbl: "Est. Forward FLOPs / Tok",
+      k2Val: `${fmtCount(isMod ? m.flopsPerTokMod : m.flopsPerTok2017)}`,
+      k2Eq: `≈ 2·P_active + attn O(N·T·d) at T=${m.T}`,
+      diff2017: "Encoder–Decoder · Post-LN LayerNorm · Sinusoidal PE · MHA · ReLU 4d FFN · Tied W_E.",
+      diffModern: "Decoder-Only · Pre-RMSNorm · RoPE · GQA · Bias-free SwiGLU · Untied LM Head.",
+    },
+  };
+}
+
+function makeConfigBtn(label, active, onClick, extraCls = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = extraCls ? `cfg-btn ${extraCls}` : "cfg-btn";
+  b.textContent = label;
+  b.setAttribute("aria-pressed", String(active));
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+function renderConfigBar() {
+  const grpD = document.getElementById("grp-dmodel");
+  const grpH = document.getElementById("grp-heads");
+  const grpN = document.getElementById("grp-layers");
+  const grpV = document.getElementById("grp-vocab");
+  const grpE = document.getElementById("grp-era");
+
+  const rebuild = (container, lblText, items) => {
+    container.replaceChildren();
+    const lbl = document.createElement("span");
+    lbl.className = "cfg-lbl";
+    lbl.textContent = lblText;
+    container.append(lbl, ...items);
+  };
+
+  rebuild(grpD, "d_model", DMODEL_OPTS.map(o =>
+    makeConfigBtn(o.label, state.dModel === o.val, () => { state.dModel = o.val; render(); })
+  ));
+  rebuild(grpH, "Heads h", HEAD_OPTS.map(h =>
+    makeConfigBtn(String(h), state.heads === h, () => { state.heads = h; render(); })
+  ));
+  rebuild(grpN, "Layers N", LAYER_OPTS.map(n =>
+    makeConfigBtn(String(n), state.layers === n, () => { state.layers = n; render(); })
+  ));
+  rebuild(grpV, "Vocab V", VOCAB_OPTS.map(o =>
+    makeConfigBtn(o.label, state.vocab === o.val, () => { state.vocab = o.val; render(); })
+  ));
+  rebuild(grpE, "Arch", ERA_OPTS.map(o =>
+    makeConfigBtn(o.label, state.era === o.val, () => { state.era = o.val; render(); }, o.cls)
+  ));
+}
+
+function render() {
+  renderConfigBar();
+  const m = computeModel(state);
+  const blocks = getBlocks(m, state.era);
+  const isMod = state.era === "modern";
+  const tot = isMod ? m.totalMod : m.total2017;
+
+  // Update column headers & bridge state
+  const encTag = document.getElementById("enc-col-tag");
+  const encPill = document.getElementById("enc-col-pill");
+  const decPill = document.getElementById("dec-col-pill");
+  const encStack = document.getElementById("enc-stack-box");
+  const bridge = document.getElementById("bridge-note");
+
+  encTag.classList.toggle("dropped", isMod);
+  encStack.classList.toggle("dropped", isMod);
+  bridge.classList.toggle("dropped", isMod);
+  encPill.textContent = isMod ? "Dropped (Dec-Only)" : `N=${m.N} · Bidir`;
+  decPill.textContent = isMod ? `N=${m.N} · GQA ${m.h}/${m.nKv}` : `N=${m.N} · Causal`;
+  bridge.textContent = isMod ? "No Encoder Bridge (1 Causal Stream)" : `Memory H (B,T_s,${m.d}) → K, V`;
+  document.getElementById("enc-nx-lbl").textContent = isMod ? "0×" : `${m.N}×`;
+  document.getElementById("dec-nx-lbl").textContent = `${m.N}×`;
+  document.getElementById("flow-shape-hint").textContent = isMod
+    ? `d_k = ${m.dk} · d_swiglu = ${m.dSwiglu} · KV heads = ${m.nKv}`
+    : `d_k = ${m.dk} · d_ff = ${m.dff} (4·d_model)`;
+
+  // Update all 10 clickable diagram blocks
+  const buttons = document.querySelectorAll("#diagram-grid button.blk");
+  buttons.forEach(btn => {
+    const id = btn.getAttribute("data-id");
+    const info = blocks[id];
+    if (!info) return;
+    btn.setAttribute("aria-pressed", String(state.selected === id));
+    btn.classList.toggle("is-dropped", Boolean(info.dropped));
+
+    btn.replaceChildren();
+    const top = document.createElement("div");
+    top.className = "blk-top";
+    const name = document.createElement("span");
+    name.className = "blk-name";
+    name.textContent = info.cardName;
+    const step = document.createElement("span");
+    step.className = "blk-step";
+    step.textContent = info.step;
+    top.append(name, step);
+
+    const sub = document.createElement("div");
+    sub.className = "blk-sub";
+    sub.textContent = info.cardSub;
+    btn.append(top, sub);
+  });
+
+  // Update Right Inspector Card
+  const cur = blocks[state.selected] || blocks["enc-mha"];
+  document.getElementById("insp-step").textContent = cur.step;
+  document.getElementById("insp-title").textContent = cur.title;
+  const catEl = document.getElementById("insp-cat");
+  catEl.textContent = cur.catLabel;
+  catEl.setAttribute("data-cat", cur.cat);
+
+  document.getElementById("insp-why").textContent = cur.why;
+  document.getElementById("sh-in").textContent = cur.shapeIn;
+  document.getElementById("sh-mid").textContent = cur.shapeMid;
+  document.getElementById("sh-out").textContent = cur.shapeOut;
+
+  document.getElementById("kpi-1-lbl").textContent = cur.k1Lbl;
+  document.getElementById("kpi-1-val").textContent = cur.k1Val;
+  document.getElementById("kpi-1-eq").textContent = cur.k1Eq;
+  document.getElementById("kpi-2-lbl").textContent = cur.k2Lbl;
+  document.getElementById("kpi-2-val").textContent = cur.k2Val;
+  document.getElementById("kpi-2-eq").textContent = cur.k2Eq;
+
+  document.getElementById("diff-2017-txt").textContent = cur.diff2017;
+  document.getElementById("diff-modern-txt").textContent = cur.diffModern;
+  document.getElementById("diff-2017").classList.toggle("active-era", !isMod);
+  document.getElementById("diff-modern").classList.toggle("active-era", isMod);
+
+  document.getElementById("tot-params").textContent =
+    `Total Model: ${fmtCount(tot)} params (${fmtExact(tot)})`;
+  document.getElementById("tot-meta").textContent =
+    isMod
+      ? `Llama-3 Style · N=${m.N}, d=${m.d}, h=${m.h}/${m.nKv}, V=${fmtCount(m.V)}`
+      : `Vaswani 2017 · N=${m.N}+${m.N}, d=${m.d}, h=${m.h}, V=${fmtCount(m.V)}`;
+}
+
+// Wire up click handlers on all 10 blocks once
+document.querySelectorAll("#diagram-grid button.blk").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.selected = btn.getAttribute("data-id");
+    render();
+  });
+});
+
+render();
+</script>
+</body>
+</html>

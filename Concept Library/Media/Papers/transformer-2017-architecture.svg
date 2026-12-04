@@ -1,0 +1,283 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="490" viewBox="0 0 880 490" role="img" aria-labelledby="title desc">
+  <title id="title">Vaswani et al. (2017) Encoder-Decoder Transformer Architecture</title>
+  <desc id="desc">Complete dataflow and tensor-shape diagram of the 2017 Transformer architecture: left column shows the N-layer Encoder stack mapping Source Tokens (B, T_s) through Input Embedding scaled by sqrt(d_model), Sinusoidal Positional Encoding, Multi-Head Self-Attention, Position-Wise FFN, and Add &amp; Norm to Memory H (B, T_s, d_model); center corridor bridges Memory H as K and V into Decoder Cross-Attention; right column shows the N-layer Decoder stack mapping shifted-right Target Tokens (B, T_t) through Output Embedding, Sinusoidal PE, Masked Self-Attention, Cross-Attention, FFN, Weight-Tied Linear, and Softmax to Output Probs (B, T_t, V).</desc>
+  <defs>
+    <marker id="arr-ink" markerWidth="6.5" markerHeight="6.5" refX="5.5" refY="3.25" orient="auto">
+      <path d="M0.5 0.8L5.8 3.25L0.5 5.7" fill="none" stroke="#455d56" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-attn" markerWidth="6.5" markerHeight="6.5" refX="5.5" refY="3.25" orient="auto">
+      <path d="M0.5 0.8L5.8 3.25L0.5 5.7" fill="none" stroke="#0f766e" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-res" markerWidth="5.5" markerHeight="5.5" refX="4.8" refY="2.75" orient="auto">
+      <path d="M0.5 0.7L4.9 2.75L0.5 4.8" fill="none" stroke="#6f877f" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-out" markerWidth="6.5" markerHeight="6.5" refX="5.5" refY="3.25" orient="auto">
+      <path d="M0.5 0.8L5.8 3.25L0.5 5.7" fill="none" stroke="#a33b35" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font: 400 20px Georgia, serif; fill: #172e2b; }
+    .subtitle { font: 400 11.5px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .panel-h { font: 700 12.5px system-ui, -apple-system, sans-serif; fill: #172e2b; }
+    .badge-txt { font: 700 10px ui-monospace, Menlo, Consolas, monospace; fill: #fffdf7; }
+    .box-emb { font: 700 10.8px system-ui, -apple-system, sans-serif; fill: #1e3a8a; }
+    .box-pos { font: 700 10.8px system-ui, -apple-system, sans-serif; fill: #5b21b6; }
+    .box-attn { font: 700 10.8px system-ui, -apple-system, sans-serif; fill: #0f5f58; }
+    .box-ffn { font: 700 10.8px system-ui, -apple-system, sans-serif; fill: #92400e; }
+    .box-norm { font: 700 10.2px system-ui, -apple-system, sans-serif; fill: #2f4d43; }
+    .box-out { font: 700 10.8px system-ui, -apple-system, sans-serif; fill: #8c2f2a; }
+    .box-io { font: 700 9.9px system-ui, -apple-system, sans-serif; fill: #172e2b; }
+    .box-sub { font: 600 9.1px ui-monospace, Menlo, Consolas, monospace; fill: #455d56; }
+    .shape { font: 600 9.1px ui-monospace, Menlo, Consolas, monospace; fill: #355048; }
+    .shape-attn { font: 700 9.1px ui-monospace, Menlo, Consolas, monospace; fill: #0f766e; }
+    .shape-out { font: 700 9.1px ui-monospace, Menlo, Consolas, monospace; fill: #a33b35; }
+    .meta-h { font: 700 9.6px system-ui, -apple-system, sans-serif; fill: #172e2b; }
+    .meta-t { font: 500 9.0px ui-monospace, Menlo, Consolas, monospace; fill: #455d56; }
+    .leg-txt { font: 600 10.5px system-ui, -apple-system, sans-serif; fill: #172e2b; }
+  </style>
+
+  <!-- Parchment canvas -->
+  <rect width="880" height="490" rx="22" fill="#f5f4ee"/>
+
+  <!-- Header -->
+  <text x="20" y="33" class="title">Vaswani et al. (2017) — Encoder–Decoder Transformer Architecture</text>
+  <text x="20" y="50" class="subtitle">Bottom-to-top dataflow &amp; exact tensor shapes across N× Encoder layers, K/V cross-attention bridge, and N× Decoder layers</text>
+
+  <!-- ==================== LEFT PANEL: ENCODER STACK ==================== -->
+  <rect x="18" y="62" width="376" height="382" rx="12" fill="#fffdf7" stroke="#cad6cd" stroke-width="1.25"/>
+  <text x="32" y="81" class="panel-h">Encoder Stack (N×)</text>
+  <rect x="284" y="69" width="98" height="16" rx="8" fill="#d9f2ee" stroke="#0f766e" stroke-width="0.9"/>
+  <text x="333" y="80" class="shape-attn" text-anchor="middle">Bidirectional</text>
+
+  <!-- Base Config Reference Card (top-left inside Encoder panel) -->
+  <rect x="32" y="92" width="348" height="36" rx="7" fill="#f5f4ee" stroke="#d5dfd7" stroke-width="1"/>
+  <text x="42" y="106" class="meta-h">Base (2017):</text>
+  <text x="112" y="106" class="meta-t">d_model = 512 · h = 8 (d_k = 64) · N = 6</text>
+  <text x="42" y="120" class="meta-t">d_ff = 2048 (4·d_model) · B = batch · T_s, T_t = seq len</text>
+
+  <!-- Encoder Memory H Output Box -->
+  <rect x="52" y="140" width="216" height="34" rx="8" fill="#d9f2ee" stroke="#0f766e" stroke-width="1.5"/>
+  <text x="160" y="155" class="box-attn" text-anchor="middle">Encoder Memory H</text>
+  <text x="160" y="168" class="shape-attn" text-anchor="middle">(B, T_s, d_model)</text>
+
+  <!-- Arrow: Encoder Block -> Memory H -->
+  <line x1="160" y1="194" x2="160" y2="176" stroke="#0f766e" stroke-width="1.6" marker-end="url(#arr-attn)"/>
+  <line x1="164" y1="185" x2="279" y2="185" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="284" y="188" class="shape-attn">(B, T_s, d_model)</text>
+
+  <!-- Encoder Block (N×) Container -->
+  <rect x="28" y="194" width="248" height="142" rx="10" fill="#faf9f4" stroke="#8ea398" stroke-width="1.2" stroke-dasharray="5 3"/>
+  <rect x="30" y="185" width="30" height="15" rx="7.5" fill="#175c51"/>
+  <text x="45" y="196" class="badge-txt" text-anchor="middle">N×</text>
+
+  <!-- Encoder Residual Skip Connections (left gutter x=36..52) -->
+  <path d="M160 264 H40 V213 H50" fill="none" stroke="#6f877f" stroke-width="1.25" marker-end="url(#arr-res)"/>
+  <path d="M160 332 H40 V281 H50" fill="none" stroke="#6f877f" stroke-width="1.25" marker-end="url(#arr-res)"/>
+
+  <!-- Encoder Sublayer 2: Add & Norm -->
+  <rect x="52" y="203" width="216" height="20" rx="6" fill="#e7efe9" stroke="#3f5f55" stroke-width="1.2"/>
+  <text x="160" y="216.5" class="box-norm" text-anchor="middle">Add &amp; Norm  (x + FFN(x))</text>
+
+  <!-- Arrow: FFN -> Add & Norm -->
+  <line x1="160" y1="232" x2="160" y2="225" stroke="#455d56" stroke-width="1.4" marker-end="url(#arr-ink)"/>
+
+  <!-- Encoder Sublayer 2: Position-Wise FFN -->
+  <rect x="52" y="232" width="216" height="26" rx="7" fill="#fef0dc" stroke="#b45309" stroke-width="1.35"/>
+  <text x="160" y="244" class="box-ffn" text-anchor="middle">Position-Wise FFN</text>
+  <text x="160" y="254.5" class="box-sub" text-anchor="middle">d_model → 4·d_model → d_model</text>
+
+  <!-- Arrow: Add & Norm 1 -> FFN -->
+  <line x1="160" y1="271" x2="160" y2="260" stroke="#455d56" stroke-width="1.4" marker-end="url(#arr-ink)"/>
+  <line x1="164" y1="265" x2="279" y2="265" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="284" y="268" class="shape">(B, T_s, d_model)</text>
+
+  <!-- Encoder Sublayer 1: Add & Norm -->
+  <rect x="52" y="271" width="216" height="20" rx="6" fill="#e7efe9" stroke="#3f5f55" stroke-width="1.2"/>
+  <text x="160" y="284.5" class="box-norm" text-anchor="middle">Add &amp; Norm  (x + MHA(x))</text>
+
+  <!-- Arrow: Self-Attn -> Add & Norm 1 -->
+  <line x1="160" y1="300" x2="160" y2="293" stroke="#455d56" stroke-width="1.4" marker-end="url(#arr-ink)"/>
+
+  <!-- Encoder Sublayer 1: Multi-Head Self-Attention -->
+  <rect x="52" y="300" width="216" height="28" rx="7" fill="#d9f2ee" stroke="#0f766e" stroke-width="1.35"/>
+  <text x="160" y="313" class="box-attn" text-anchor="middle">Multi-Head Self-Attention</text>
+  <text x="160" y="324" class="box-sub" text-anchor="middle">Q, K, V all from encoder stream</text>
+
+  <!-- Arrow: + PE -> Encoder Block -->
+  <line x1="160" y1="352" x2="160" y2="330" stroke="#455d56" stroke-width="1.5" marker-end="url(#arr-ink)"/>
+  <line x1="164" y1="343" x2="279" y2="343" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="284" y="346" class="shape">(B, T_s, d_model)</text>
+
+  <!-- Encoder: + Sinusoidal PE -->
+  <rect x="52" y="352" width="216" height="22" rx="7" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.3"/>
+  <text x="160" y="366.5" class="box-pos" text-anchor="middle">+ Sinusoidal Positional Encoding</text>
+
+  <!-- Arrow: Input Emb -> + PE -->
+  <line x1="160" y1="384" x2="160" y2="376" stroke="#455d56" stroke-width="1.4" marker-end="url(#arr-ink)"/>
+  <line x1="164" y1="379" x2="279" y2="379" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="284" y="382" class="shape">(B, T_s, d_model)</text>
+
+  <!-- Encoder: Input Embedding -->
+  <rect x="52" y="384" width="216" height="24" rx="7" fill="#e1ecfe" stroke="#1d4ed8" stroke-width="1.35"/>
+  <text x="160" y="399.5" class="box-emb" text-anchor="middle">Input Embedding × √d_model</text>
+
+  <!-- Arrow: Source Tokens -> Input Emb -->
+  <line x1="160" y1="418" x2="160" y2="410" stroke="#455d56" stroke-width="1.4" marker-end="url(#arr-ink)"/>
+  <line x1="164" y1="414" x2="279" y2="414" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="284" y="417" class="shape">(B, T_s)  int IDs</text>
+
+  <!-- Encoder: Source Tokens -->
+  <rect x="52" y="418" width="216" height="20" rx="6" fill="#eef2ec" stroke="#8ea398" stroke-width="1.2"/>
+  <text x="160" y="431.5" class="box-io" text-anchor="middle">Source Tokens  (B, T_s)</text>
+
+
+  <!-- ==================== RIGHT PANEL: DECODER STACK ==================== -->
+  <rect x="468" y="62" width="394" height="382" rx="12" fill="#fffdf7" stroke="#cad6cd" stroke-width="1.25"/>
+  <text x="482" y="81" class="panel-h">Decoder Stack (N×)</text>
+  <rect x="752" y="69" width="98" height="16" rx="8" fill="#faeae8" stroke="#a33b35" stroke-width="0.9"/>
+  <text x="801" y="80" class="shape-out" text-anchor="middle">Autoregressive</text>
+
+  <!-- Decoder Output: Softmax -> Probs -->
+  <rect x="508" y="89" width="216" height="22" rx="7" fill="#faeae8" stroke="#a33b35" stroke-width="1.4"/>
+  <text x="616" y="103.5" class="box-out" text-anchor="middle">Softmax → Probs  (B, T_t, V)</text>
+
+  <!-- Arrow: Linear -> Softmax -->
+  <line x1="616" y1="120" x2="616" y2="113" stroke="#a33b35" stroke-width="1.4" marker-end="url(#arr-out)"/>
+  <line x1="726" y1="116" x2="748" y2="116" stroke="#d48983" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="753" y="119" class="shape-out">logits (B, T_t, V)</text>
+
+  <!-- Decoder Output: Linear (Weight-Tied) -->
+  <rect x="508" y="120" width="216" height="22" rx="7" fill="#faeae8" stroke="#a33b35" stroke-width="1.35"/>
+  <text x="616" y="134.5" class="box-out" text-anchor="middle">Linear  (Weight-Tied W_Eᵀ)</text>
+
+  <!-- Arrow: Decoder Block -> Linear -->
+  <line x1="616" y1="154" x2="616" y2="144" stroke="#455d56" stroke-width="1.5" marker-end="url(#arr-ink)"/>
+  <line x1="726" y1="149" x2="748" y2="149" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="753" y="152" class="shape">(B, T_t, d_model)</text>
+
+  <!-- Decoder Block (N×) Container -->
+  <rect x="498" y="154" width="248" height="184" rx="10" fill="#faf9f4" stroke="#8ea398" stroke-width="1.2" stroke-dasharray="5 3"/>
+  <rect x="500" y="145" width="30" height="15" rx="7.5" fill="#175c51"/>
+  <text x="515" y="156" class="badge-txt" text-anchor="middle">N×</text>
+
+  <!-- Decoder Residual Skip Connections (right gutter x=724..740) -->
+  <path d="M616 207 H738 V171 H726" fill="none" stroke="#6f877f" stroke-width="1.2" marker-end="url(#arr-res)"/>
+  <path d="M616 270 H738 V221 H726" fill="none" stroke="#6f877f" stroke-width="1.2" marker-end="url(#arr-res)"/>
+  <path d="M616 333 H738 V284 H726" fill="none" stroke="#6f877f" stroke-width="1.2" marker-end="url(#arr-res)"/>
+
+  <!-- Decoder Sublayer 3: Add & Norm -->
+  <rect x="508" y="162" width="216" height="18" rx="5.5" fill="#e7efe9" stroke="#3f5f55" stroke-width="1.15"/>
+  <text x="616" y="174.5" class="box-norm" text-anchor="middle">Add &amp; Norm</text>
+
+  <!-- Arrow: FFN -> Add & Norm 3 -->
+  <line x1="616" y1="186" x2="616" y2="181.5" stroke="#455d56" stroke-width="1.35" marker-end="url(#arr-ink)"/>
+
+  <!-- Decoder Sublayer 3: Position-Wise FFN -->
+  <rect x="508" y="186" width="216" height="18" rx="6" fill="#fef0dc" stroke="#b45309" stroke-width="1.3"/>
+  <text x="616" y="198.5" class="box-ffn" text-anchor="middle">Position-Wise FFN  (4·d_model)</text>
+
+  <!-- Arrow: Add & Norm 2 -> FFN -->
+  <line x1="616" y1="212" x2="616" y2="205.5" stroke="#455d56" stroke-width="1.35" marker-end="url(#arr-ink)"/>
+
+  <!-- Decoder Sublayer 2: Add & Norm -->
+  <rect x="508" y="212" width="216" height="18" rx="5.5" fill="#e7efe9" stroke="#3f5f55" stroke-width="1.15"/>
+  <text x="616" y="224.5" class="box-norm" text-anchor="middle">Add &amp; Norm</text>
+
+  <!-- Arrow: Cross-Attn -> Add & Norm 2 -->
+  <line x1="616" y1="236" x2="616" y2="231.5" stroke="#455d56" stroke-width="1.35" marker-end="url(#arr-ink)"/>
+
+  <!-- Decoder Sublayer 2: Cross-Attention -->
+  <rect x="508" y="236" width="216" height="28" rx="7" fill="#d9f2ee" stroke="#0f766e" stroke-width="1.45"/>
+  <text x="616" y="248.5" class="box-attn" text-anchor="middle">Cross-Attention</text>
+  <text x="616" y="259.5" class="box-sub" text-anchor="middle">Q ← Decoder · K, V ← Encoder H</text>
+
+  <!-- Arrow: Add & Norm 1 -> Cross-Attn (Q) -->
+  <line x1="616" y1="275" x2="616" y2="266" stroke="#0f766e" stroke-width="1.45" marker-end="url(#arr-attn)"/>
+  <text x="606" y="272.5" class="shape-attn" text-anchor="end">Q</text>
+
+  <!-- Decoder Residual Stream Shape Callout (cleanly outside right of Decoder Block) -->
+  <line x1="746" y1="250" x2="751" y2="250" stroke="#cad6cd" stroke-width="1"/>
+  <text x="753" y="247" class="shape">(B, T_t, d_model)</text>
+  <text x="753" y="259" class="box-sub">preserved across</text>
+  <text x="753" y="270" class="box-sub">all N sublayers</text>
+
+  <!-- Decoder Sublayer 1: Add & Norm -->
+  <rect x="508" y="275" width="216" height="18" rx="5.5" fill="#e7efe9" stroke="#3f5f55" stroke-width="1.15"/>
+  <text x="616" y="287.5" class="box-norm" text-anchor="middle">Add &amp; Norm</text>
+
+  <!-- Arrow: Masked Self-Attn -> Add & Norm 1 -->
+  <line x1="616" y1="300" x2="616" y2="294.5" stroke="#455d56" stroke-width="1.35" marker-end="url(#arr-ink)"/>
+
+  <!-- Decoder Sublayer 1: Masked Multi-Head Self-Attention -->
+  <rect x="508" y="300" width="216" height="28" rx="7" fill="#d9f2ee" stroke="#0f766e" stroke-width="1.35"/>
+  <text x="616" y="313" class="box-attn" text-anchor="middle">Masked Multi-Head Self-Attn</text>
+  <text x="616" y="324" class="box-sub" text-anchor="middle">causal upper-triangular −∞ mask</text>
+
+  <!-- Arrow: + PE -> Decoder Block -->
+  <line x1="616" y1="352" x2="616" y2="330" stroke="#455d56" stroke-width="1.5" marker-end="url(#arr-ink)"/>
+  <line x1="620" y1="344" x2="748" y2="344" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="753" y="347" class="shape">(B, T_t, d_model)</text>
+
+  <!-- Decoder: + Sinusoidal PE -->
+  <rect x="508" y="352" width="216" height="22" rx="7" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.3"/>
+  <text x="616" y="366.5" class="box-pos" text-anchor="middle">+ Sinusoidal Positional Encoding</text>
+
+  <!-- Arrow: Output Emb -> + PE -->
+  <line x1="616" y1="384" x2="616" y2="376" stroke="#455d56" stroke-width="1.4" marker-end="url(#arr-ink)"/>
+  <line x1="620" y1="379" x2="748" y2="379" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="753" y="382" class="shape">(B, T_t, d_model)</text>
+
+  <!-- Decoder: Output Embedding -->
+  <rect x="508" y="384" width="216" height="24" rx="7" fill="#e1ecfe" stroke="#1d4ed8" stroke-width="1.35"/>
+  <text x="616" y="399.5" class="box-emb" text-anchor="middle">Output Embedding × √d_model</text>
+
+  <!-- Weight-tying note callout near Output Embedding -->
+  <text x="753" y="399" class="shape-out">shares W_E ↑</text>
+
+  <!-- Arrow: Target Tokens -> Output Emb -->
+  <line x1="616" y1="418" x2="616" y2="410" stroke="#455d56" stroke-width="1.4" marker-end="url(#arr-ink)"/>
+  <line x1="620" y1="414" x2="748" y2="414" stroke="#cad6cd" stroke-width="1" stroke-dasharray="2.5 2.5"/>
+  <text x="753" y="417" class="shape">(B, T_t)  shifted</text>
+
+  <!-- Decoder: Target Tokens -->
+  <rect x="508" y="418" width="216" height="20" rx="6" fill="#eef2ec" stroke="#8ea398" stroke-width="1.2"/>
+  <text x="616" y="431.5" class="box-io" text-anchor="middle">Target Tokens (shifted right, B, T_t)</text>
+
+
+  <!-- ==================== CENTER BRIDGE: ENCODER H -> DECODER CROSS-ATTN ==================== -->
+  <!-- Drawn after panels so K & V bridge arrows render crisply into Decoder Cross-Attention -->
+  <path d="M268 157 H431 V244 H506" fill="none" stroke="#0f766e" stroke-width="1.85" marker-end="url(#arr-attn)"/>
+  <path d="M431 244 V256 H506" fill="none" stroke="#0f766e" stroke-width="1.85" marker-end="url(#arr-attn)"/>
+  <circle cx="431" cy="244" r="2.6" fill="#0f766e"/>
+
+  <!-- Bridge Pill Label -->
+  <rect x="398" y="188" width="66" height="32" rx="7" fill="#d9f2ee" stroke="#0f766e" stroke-width="1.2"/>
+  <text x="431" y="201.5" class="shape-attn" text-anchor="middle">K, V ← H</text>
+  <text x="431" y="213.5" class="box-sub" text-anchor="middle">×N layers</text>
+
+  <!-- K and V entry tags inside Decoder left gutter -->
+  <text x="484" y="240" class="shape-attn" text-anchor="middle">K</text>
+  <text x="484" y="267" class="shape-attn" text-anchor="middle">V</text>
+
+
+  <!-- ==================== BOTTOM COLOR-CODED LEGEND ==================== -->
+  <rect x="18" y="454" width="844" height="26" rx="8" fill="#fffdf7" stroke="#cad6cd" stroke-width="1.15"/>
+
+  <rect x="34" y="461" width="12" height="12" rx="3" fill="#e1ecfe" stroke="#1d4ed8" stroke-width="1.3"/>
+  <text x="52" y="471" class="leg-txt">Embedding</text>
+
+  <rect x="166" y="461" width="12" height="12" rx="3" fill="#ede9fe" stroke="#6d28d9" stroke-width="1.3"/>
+  <text x="184" y="471" class="leg-txt">Position</text>
+
+  <rect x="284" y="461" width="12" height="12" rx="3" fill="#d9f2ee" stroke="#0f766e" stroke-width="1.3"/>
+  <text x="302" y="471" class="leg-txt">Attention</text>
+
+  <rect x="412" y="461" width="12" height="12" rx="3" fill="#fef0dc" stroke="#b45309" stroke-width="1.3"/>
+  <text x="430" y="471" class="leg-txt">Feed-Forward</text>
+
+  <rect x="564" y="461" width="12" height="12" rx="3" fill="#e7efe9" stroke="#3f5f55" stroke-width="1.3"/>
+  <text x="582" y="471" class="leg-txt">Add &amp; Norm</text>
+
+  <rect x="706" y="461" width="12" height="12" rx="3" fill="#faeae8" stroke="#a33b35" stroke-width="1.3"/>
+  <text x="724" y="471" class="leg-txt">Output</text>
+</svg>

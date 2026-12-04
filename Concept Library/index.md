@@ -45,6 +45,17 @@ Discover *why* modern machine learning and Transformer primitives had to exist b
 | **I. Attention & Transformer Geometry** | 01 *(live)* · 02–04 *(planned)* | Attention as differentiable associative memory (`Q`/`K`/`V`, convex-hull softmax, drunkard's walk $\sqrt{d_k}$, outer-product matrix memory, multi-head subspaces, permutation equivariance & causal masking), followed by positional geometry, Transformer blocks, and linear/SSM memory |
 | **II. Learning, Information & Scaling** | 05–07 *(planned)* | Cross-entropy & next-token prediction, optimization geometry (`Momentum`/`AdamW`), and compute-optimal scaling laws |
 
+## Implement ML papers from scratch
+
+[**Implement ML Papers From Scratch — Landmark Paper Implementations**](Papers%20From%20Scratch/index.md)
+
+Translate foundational machine learning papers into clean, runnable PyTorch code brick by brick — verifying exact paper equations, tensor shape contracts, masks, parameter counts, and end-to-end training runs, paired with interactive architecture explorers. [Start with 01. Attention Is All You Need →](Papers%20From%20Scratch/01%20-%20Attention%20Is%20All%20You%20Need.md)
+
+| Family | Papers | What you build |
+| --- | --- | --- |
+| **Transformers & LLMs** | 01 *(live)* · GPT-2, BERT, ViT, LLaMA, DeepSeek-V3 *(planned)* | Complete Vaswani et al. (2017) Encoder-Decoder Transformer in 10 steps (sinusoidal PE, MHA/cross-attention, scratch `LayerNorm`, 3-way weight tying, Noam warmup, end-to-end seq2seq training & greedy decode), followed by modern LLM architectures |
+| **Convolutional & Vision** | ResNet, U-Net, VGG *(planned)* | Residual shortcuts, symmetric skip-connected segmentation, and stacked $3\times 3$ conv hierarchies from scratch |
+
 ## Coding prep
 
 [**Data Structures and Algorithms**](DSA/index.md)

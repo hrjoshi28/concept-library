@@ -21,10 +21,17 @@ if [[ ! -f node_modules/.package-lock.json ]]; then
 fi
 
 cp "$site_dir/custom.scss" quartz/styles/custom.scss
+cp "$site_dir/sidebar-collapse.js" quartz/static/sidebar-collapse.js
+git -C "$runtime" checkout -q -- quartz/components/Head.tsx
+
 quartz_node="${QUARTZ_NODE:-node}"
 if [[ -z "${QUARTZ_NODE:-}" && -x "$runtime/node" ]]; then
   quartz_node="$runtime/node"
 fi
+
+"$quartz_node" "$site_dir/patch-quartz-head.mjs" \
+  "$runtime/quartz/components/Head.tsx" \
+  "$site_dir/sidebar-collapse.js"
 
 "$quartz_node" quartz/bootstrap-cli.mjs build \
   --config "${QUARTZ_CONFIG:-$site_dir/quartz.config.yaml}" \
