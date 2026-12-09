@@ -116,7 +116,7 @@ Read those five attributes like an ID card:
 
 ## The dimensionality ladder: 0D → 1D → 2D → 3D
 
-Think of `ndim` as **how many questions you must answer to point at a single number**. Start small and climb one axis at a time:
+Think of `ndim` as **how many questions you must answer to point at a single number**. Equivalently, an array of shape `(a, b, c)` is a **function on a discrete coordinate space**, $A : [0, a) \times [0, b) \times [0, c) \to \text{values}$: fixing every coordinate returns one scalar, while fixing only the first two coordinates $(i, j)$ retrieves a length-$c$ vector. Start small and climb one axis at a time:
 
 ```python
 import numpy as np

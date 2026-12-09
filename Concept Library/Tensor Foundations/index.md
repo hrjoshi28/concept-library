@@ -65,6 +65,11 @@ Peek beneath the hood to see how strides make views, broadcasting, and sliding w
 | [**13. Capstone — Putting All Fundamentals Together**](13%20-%20Capstone%20-%20Putting%20All%20Fundamentals%20Together.md) | Stable softmax & cross-entropy, fast pairwise distances, production-safe `masked_sequence_pool`, full 5-tab lab, cheat sheet, and mastery self-test. |
 | [**14. Beyond NumPy — From Array Kernels to ML Compilers**](14%20-%20Beyond%20NumPy%20-%20From%20Array%20Kernels%20to%20ML%20Compilers.md) | Separating mathematical meaning from physical execution across CPython, NumPy, Numba, JAX, `torch.compile`, and Triton; kernel fusion byte traffic, computational visibility, and FlashAttention intuition. |
 
+### Quick Reference
+
+> [!tip] Desk guide: [Coordinate Spaces Cheat Sheet](Coordinate%20Spaces%20Cheat%20Sheet.md)
+> Need a one-glance shape check while reading or coding? Open the [**Coordinate Spaces Cheat Sheet**](Coordinate%20Spaces%20Cheat%20Sheet.md) for the unifying mantra & 4 diagnostic questions, interactive 4D shape predictor lab, 13-row `(a, b, c, d)` lookup table, non-adjacent fancy-index & `mask.astype(int)` traps, algebraic stride rule, and 7 rapid-fire active-recall drills.
+
 ---
 
 Ready to start? [Begin with 01. Why NumPy and the ndarray →](01%20-%20Why%20NumPy%20and%20the%20ndarray.md)

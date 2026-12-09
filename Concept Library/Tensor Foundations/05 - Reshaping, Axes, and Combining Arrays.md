@@ -67,6 +67,36 @@ print(a.shape, b.shape)      # (3, 4) (2, 2, 3)
 
 You can use `-1` at most once per `reshape` call, and the total size must be evenly divisible by the remaining dimensions.
 
+### Merging axes and the C-order coordinate bijection
+
+Reshaping does not select or discard any elements — it **re-addresses** the exact same elements under a new coordinate system. When you merge the first two axes of a 3D array `A` of shape `(a, b, c)` into `(a * b, c)`, C-order (rightmost coordinate changes fastest) defines an exact one-to-one mapping between every 2D pair `(i, j)` and its linear index `k`:
+
+$$
+k = i \cdot b + j, \qquad i = k \mathbin{//} b, \qquad j = k \bmod b, \qquad R[k, \ell] = A[k \mathbin{//} b,\; k \bmod b,\; \ell]
+$$
+
+```python
+import numpy as np
+
+A = np.arange(24).reshape(3, 4, 2)       # a=3, b=4, c=2
+a, b, c = A.shape
+
+R = A.reshape(a * b, c)                  # (12, 2) — merge axes 0 and 1
+R_infer = A.reshape(-1, c)               # (12, 2) — infer first axis
+R_lead = A.reshape(a * b, *A.shape[2:])  # (12, 2) — merge ONLY first two axes, keep any trailing axes
+R_trail = A.reshape(a, b * c)            # (3, 8)  — merge last two axes
+
+# Verify the bijection: (i=2, j=3) <-> k = 2 * 4 + 3 = 11
+k = 11
+print(R[k], A[k // b, k % b])            # [22 23] [22 23]
+print(R.shape, R_infer.shape, R_lead.shape, R_trail.shape)
+# (12, 2) (12, 2) (12, 2) (3, 8)
+```
+
+Using `A.reshape(a * b, *A.shape[2:])` is a clean habit whenever you want to merge the leading two axes while preserving any number of trailing feature axes untouched. Note also that `A.reshape(a * b, 1)` is only valid when `c == 1` — reshaping can never change `.size`.
+
+![Singleton axis insertion x[:, None] vs x[None, :] and the 2D-to-1D C-order coordinate bijection.](../Media/NumPy/c-order-readdressing.svg)
+
 ### Going back to 1D: `ravel()` vs `flatten()`
 
 To collapse any multi-dimensional array back into a 1D stream in C-order, NumPy gives you two methods with the same output values but different memory behavior:
@@ -97,6 +127,9 @@ In Chapter 01, we noticed that `(3,)`, `(1, 3)`, and `(3, 1)` hold the same thre
 
 Placing `None` inside square brackets inserts a new axis of length `1` at that exact slot. (`np.newaxis` is literally an alias for `None` — `np.newaxis is None` is `True`.)
 
+> [!note] Why `None` rather than `1`?
+> `reshape` describes axis **sizes**, whereas indexing describes axis **operations**. Inside square brackets, integer `1` already means *"select coordinate `1` and drop that axis."* `None` (identical to `np.newaxis`) is the explicit instruction to **insert** a size-1 axis without consuming any existing axis.
+
 ```python
 import numpy as np
 
@@ -108,7 +141,22 @@ col = v[:, None]             # shape (3, 1) -> [[10], [20], [30]]
 print(row.shape, col.shape)  # (1, 3) (3, 1)
 print(np.newaxis is None)    # True
 print(np.shares_memory(v, col))  # True (zero-copy view)
+
+# Four equivalent ways to turn (4,) into (4, 1)
+x = np.arange(4)
+print(x[:, None].shape, x[:, np.newaxis].shape, x.reshape(-1, 1).shape, np.expand_dims(x, 1).shape)
+# (4, 1) (4, 1) (4, 1) (4, 1)
 ```
+
+Read basic indexing with `None` and `...` from left to right on a 3D array `A` of shape `(a, b, c)`:
+
+| Syntax | Output shape from `(a, b, c)` | Axis operation |
+| --- | --- | --- |
+| `A[None, ...]` | `(1, a, b, c)` | Insert first axis |
+| `A[:, None]` | `(a, 1, b, c)` | Insert at axis `1` (trailing axes default to `:`) |
+| `A[:, :, None, :]` | `(a, b, 1, c)` | Insert at axis `2` |
+| `A[..., None]` | `(a, b, c, 1)` | Insert last axis |
+| `A[None, :, None]` | `(1, a, 1, b, c)` | Insert two axes |
 
 You can also insert a singleton axis programmatically with `np.expand_dims(a, axis=...)`, which is especially clean when the target axis comes from a variable:
 
@@ -141,6 +189,17 @@ print(safe.shape, risky.shape)   # (1, 3) (3,)
 
 > [!warning] Always pass `axis=` to `np.squeeze`
 > Calling `np.squeeze(x)` with no `axis` argument removes **every** axis whose length happens to be `1`. If your code runs on a batch of 32 items `(32, 1, 3)`, `squeeze()` yields `(32, 3)`. The day a single-item batch `(1, 1, 3)` arrives in production, `squeeze()` silently collapses it to `(3,)` and breaks downstream code! Specify `np.squeeze(x, axis=1)` explicitly.
+
+### Lowering rank without losing data
+
+There is no basic-indexing token that merges non-singleton dimensions the way `None` inserts them. Compare four ways rank changes — and whether every element survives:
+
+| Operation | Input → Output | Preserves all elements? |
+| --- | --- | --- |
+| `A[:, None]` | `(a, b, c) → (a, 1, b, c)` | **Yes** (inserts size-1 axis) |
+| `A[:, 0, :]` | `(a, b, c) → (a, c)` | **Only if `b == 1`** (otherwise discards `b - 1` slices) |
+| `S.squeeze(axis=1)` | `(a, 1, c) → (a, c)` | **Yes** (inverse of inserting a size-1 axis) |
+| `A.reshape(-1, c)` | `(a, b, c) → (a*b, c)` | **Yes** (re-addresses coordinates in C-order) |
 
 ## Reordering axes: `.T`, `transpose`, and `swapaxes`
 
@@ -185,6 +244,23 @@ print(X[1, 2, 3], Y[1, 3, 2])    # 23 23
 ```
 
 Check the coordinate trace on that last line: in `Y = np.transpose(X, axes=(0, 2, 1))`, output coordinate `(b, d, t) = (1, 3, 2)` reads `X[1, 2, 3] = 23`. Naming the axes makes every transpose easy to verify in your head.
+
+### Merging nonadjacent axes: `transpose` first, then `reshape`
+
+Because `reshape` merges **adjacent** axes in C-order, merging nonadjacent axes — such as turning `(a, b, c)` into `(a * c, b)` — requires moving the axes next to each other with `transpose` **before** calling `reshape`:
+
+```python
+import numpy as np
+
+A = np.arange(24).reshape(3, 4, 2)       # (a=3, b=4, c=2)
+a, b, c = A.shape
+
+# Move axis 2 next to axis 0 -> (a, c, b), then merge (a, c) -> (a*c, b)
+M = A.transpose(0, 2, 1).reshape(a * c, b)
+print(M.shape)                           # (6, 4)
+# Trace: row k = i*c + l = 2*2 + 1 = 5, col j = 3 reads A[2, 3, 1] = 23
+print(M[5, 3], A[2, 3, 1])               # 23 23
+```
 
 ### 4D axis patterns: split-then-transpose and `NHWC` → `NCHW`
 

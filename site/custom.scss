@@ -344,6 +344,8 @@ article img:is(
   [src$="broadcasting.svg"],
   [src$="mask-operations.svg"],
   [src$="uncertainty-and-simd.svg"],
+  [src$="c-order-readdressing.svg"],
+  [src$="coordinate-spaces-map.svg"],
   [src$="execution-visibility-stack.svg"],
   [src$="tensor-storage-header.svg"],
   [src$="autograd-dag-flow.svg"],
@@ -710,6 +712,22 @@ article img:is(
 @media (max-width: 480px) {
   .note-explorer.paper-transformer-lab {
     height: 1160px;
+  }
+}
+
+.note-explorer.numpy-coord-lab {
+  height: 575px;
+}
+
+@media (max-width: 660px) {
+  .note-explorer.numpy-coord-lab {
+    height: 795px;
+  }
+}
+
+@media (max-width: 480px) {
+  .note-explorer.numpy-coord-lab {
+    height: 885px;
   }
 }
 

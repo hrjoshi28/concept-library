@@ -64,6 +64,54 @@ print("loss    :", round(float(loss), 4))                          # 0.2887
 
 Trace the shape pipeline: `(B, C)` $\xrightarrow{\text{max, keepdims}}$ `(B, 1)` $\xrightarrow{\text{broadcast subtract}}$ `(B, C)` $\xrightarrow{\text{paired gather}}$ `(B,)` $\xrightarrow{\text{mean}}$ `()`.
 
+### Sequence language-model extension: `(B, T, V)` observation space
+
+In a language model (such as a bigram or GPT decoder), every `(batch, time)` position predicts a vector of `V` raw next-token logits. Look how cleanly Chapters 05, 06, and 09 snap together in pure NumPy:
+
+1. **Embedding / logit lookup (Ch 09):** `W[idx]` maps token IDs `idx` of shape `(B, T)` through a `(V, V)` table into `logits` of shape `(B, T, V)`.
+2. **Flattening the `(B, T)` observation space (Ch 05):** `logits.reshape(-1, V)` gives `(B * T, V)` and `targets.reshape(-1)` gives `(B * T,)`. Every row `k = b * T + t` stays aligned with its exact target `targets[b, t]` — no information is discarded, and our 2D `softmax_cross_entropy` runs unchanged!
+3. **Direct 3D correct-class logit gather (Ch 06 + Ch 09):** Without flattening, broadcast `(B, 1)` and `(1, T)` coordinate grids against `targets` `(B, T)` to pull each position's true-class logit into shape `(B, T)`.
+
+```python
+import numpy as np
+
+rng = np.random.default_rng(7)
+B, T, V = 2, 3, 65
+
+W = rng.normal(size=(V, V))                               # (V, V) bigram logit table
+idx = rng.integers(0, V, size=(B, T))                     # (B, T) input token IDs
+targets = rng.integers(0, V, size=(B, T))                 # (B, T) dummy next-token labels
+
+# 1. Embedding lookup: (V, V) indexed by (B, T) -> (B, T, V)
+logits = W[idx]                                           # (2, 3, 65)
+
+# 2. Flatten (B, T) into B*T observations for cross-entropy (raw logits, not softmax!)
+flat_logits = logits.reshape(-1, V)                       # (6, 65)
+flat_targets = targets.reshape(-1)                        # (6,)
+shifted = flat_logits - flat_logits.max(axis=-1, keepdims=True)
+log_probs = shifted - np.log(np.exp(shifted).sum(axis=-1, keepdims=True))
+loss = -log_probs[np.arange(B * T), flat_targets].mean()
+
+# 3. Direct 3D correct-class logit extraction via broadcast + paired fancy indexing
+correct_3d = logits[np.arange(B)[:, None], np.arange(T)[None, :], targets]  # (2, 3)
+correct_flat = flat_logits[np.arange(B * T), flat_targets]                  # (6,)
+
+print("logits:", logits.shape, "| correct_3d:", correct_3d.shape, "| loss:", round(float(loss), 4))
+assert np.allclose(correct_3d.reshape(-1), correct_flat)
+```
+
+*(In a real autoregressive language model, `targets` is the input sequence shifted left by one token; the random labels above simply verify the coordinate geometry.)*
+
+> [!tip]- Ecosystem bridge: PyTorch & `einops`
+> The exact same coordinate-space rules transfer straight into [PyTorch Foundations](../PyTorch%20Foundations/index.md) and optional libraries like `einops` — watch for three small API differences:
+>
+> | NumPy idiom | PyTorch / `einops` equivalent | Key difference to remember |
+> | --- | --- | --- |
+> | `W[idx]` (`(V, V)` by `(B, T)` → `(B, T, V)`) | `nn.Embedding(V, V)(idx)` (equivalent to `W.weight[idx]`) | Same `(B, T, V)` sampling geometry |
+> | `logits.reshape(-1, V)` + `targets.reshape(-1)` | `F.cross_entropy(logits.reshape(-1, V), targets.reshape(-1))` or `F.cross_entropy(logits.transpose(1, 2), targets)` | Unflattened PyTorch `cross_entropy` expects the class axis `V` at position `1` (`(B, V, T)`), and always takes **raw logits** |
+> | `A.reshape(a * b, c)` | PyTorch `t.flatten(0, 1)` · `einops.rearrange(A, 'a b c -> (a b) c')` | PyTorch `t.flatten(start_dim, end_dim)` merges a chosen axis range, whereas NumPy's `ndarray.flatten()` flattens **all** axes into a 1D copy! |
+> | `A.transpose(0, 2, 1).reshape(a * c, b)` | `einops.rearrange(A, 'a b c -> (a c) b')` | Explicit named-axis notation for transposing and merging in one step |
+
 ## Capstone 2: Fast pairwise Euclidean distances and nearest neighbors
 
 **Goal:** Given `N` query vectors `A` `(N, D)` and `M` database vectors `B` `(M, D)`, find the Euclidean distance matrix `(N, M)` and each query's nearest database index `(N,)`.
@@ -164,6 +212,8 @@ The full 5-tab tensor lab is now unlocked — switch freely across **Coordinates
 [Open the full tensor lab](../Media/NumPy/tensor-lab.htm)
 
 ## One-page mental model cheat sheet
+
+Need a rapid-fire 4D `(a, b, c, d)` shape-derivation lookup table, the 4-question diagnostic rubric, and active-recall shape drills all on one page? Keep the [**Coordinate Spaces Cheat Sheet**](Coordinate%20Spaces%20Cheat%20Sheet.md) open alongside your code.
 
 | Question | NumPy Pattern | View or Copy? | Chapter |
 | --- | --- | --- | --- |

@@ -6,6 +6,8 @@
   [src$="broadcasting.svg"],
   [src$="mask-operations.svg"],
   [src$="uncertainty-and-simd.svg"],
+  [src$="c-order-readdressing.svg"],
+  [src$="coordinate-spaces-map.svg"],
   [src$="execution-visibility-stack.svg"],
   [src$="tensor-storage-header.svg"],
   [src$="autograd-dag-flow.svg"],
@@ -38,7 +40,8 @@
 .markdown-rendered p:has(> a.internal-link[href*="training-memory-lab.htm"]),
 .markdown-rendered p:has(> a.internal-link[href*="distributed-scaling-lab.htm"]),
 .markdown-rendered p:has(> a.internal-link[href*="attention-memory-lab.htm"]),
-.markdown-rendered p:has(> a.internal-link[href*="transformer-architecture-lab.htm"]) {
+.markdown-rendered p:has(> a.internal-link[href*="transformer-architecture-lab.htm"]),
+.markdown-rendered p:has(> a.internal-link[href*="coordinate-spaces-lab.htm"]) {
   display: none;
 }
 

@@ -1,0 +1,234 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="360" viewBox="0 0 880 360" role="img" aria-labelledby="title desc">
+  <title id="title">Singleton axis insertion and C-order bijective re-addressing</title>
+  <desc id="desc">Left panel shows inserting a size-1 axis into a 1D vector x of shape (4,) using x[:, None] for a (4, 1) column and x[None, :] for a (1, 4) row, with a badge explaining why None is used instead of 1. Right panel shows a 2D (3, 4) grid mapping bijectively to a 1D (12,) contiguous stream via k = i*4 + j and inverse i = k // 4, j = k % 4, with the zero-copy stride condition s0 = 4*s1.</desc>
+  <defs>
+    <marker id="arrow-teal" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 1L6 3.5L0 6" fill="none" stroke="#175c51" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arrow-purple" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 1L6 3.5L0 6" fill="none" stroke="#5b46a8" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <style>
+    .title { font: 400 22px Georgia, serif; fill: #172e2b; }
+    .subtitle { font: 400 12.2px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .sec-teal { font: 700 14px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .pill-teal { font: 600 10.5px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .pill-purple { font: 600 10.5px system-ui, -apple-system, sans-serif; fill: #5b46a8; }
+    .pill-one { font: 600 10.5px ui-monospace, Menlo, Consolas, monospace; fill: #455d56; }
+    .pill-num-t { font: 700 11px ui-monospace, Menlo, Consolas, monospace; fill: #175c51; }
+    .pill-num-p { font: 700 11px ui-monospace, Menlo, Consolas, monospace; fill: #5b46a8; }
+    .head-amber { font: 700 11.5px system-ui, -apple-system, sans-serif; fill: #8a5010; }
+    .head-teal { font: 700 11.2px system-ui, -apple-system, sans-serif; fill: #175c51; }
+    .head-on { font: 700 11.5px system-ui, -apple-system, sans-serif; fill: #fffdf7; }
+    .label { font: 600 11px system-ui, -apple-system, sans-serif; fill: #172e2b; }
+    .small { font: 400 10.4px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .tiny { font: 500 9.6px system-ui, -apple-system, sans-serif; fill: #455d56; }
+    .mono { font: 600 11px ui-monospace, Menlo, Consolas, monospace; fill: #172e2b; }
+    .mono-t { font: 700 11px ui-monospace, Menlo, Consolas, monospace; fill: #175c51; }
+    .mono-p { font: 700 11px ui-monospace, Menlo, Consolas, monospace; fill: #5b46a8; }
+    .mono-a { font: 700 11px ui-monospace, Menlo, Consolas, monospace; fill: #8a5010; }
+    .mono-sm { font: 600 9.8px ui-monospace, Menlo, Consolas, monospace; fill: #455d56; }
+    .mono-on { font: 600 10.8px ui-monospace, Menlo, Consolas, monospace; fill: #d3ece2; }
+    .mono-pill-on { font: 600 9.8px ui-monospace, Menlo, Consolas, monospace; fill: #fffdf7; }
+  </style>
+
+  <!-- Parchment canvas -->
+  <rect width="880" height="360" rx="22" fill="#f5f4ee"/>
+
+  <!-- Header -->
+  <text x="28" y="38" class="title">Singleton axes &amp; C-order re-addressing</text>
+  <text x="28" y="57" class="subtitle">Insert a size-1 axis without moving data, or merge adjacent axes via a bijective row-major map</text>
+
+  <!-- ==================== LEFT PANEL: Singleton Axis Insertion ==================== -->
+  <rect x="28" y="72" width="392" height="270" rx="12" fill="#fffdf7" stroke="#d5ded6" stroke-width="1.2"/>
+  <text x="44" y="95" class="sec-teal">Singleton axis insertion</text>
+  <rect x="298" y="81" width="106" height="20" rx="10" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="351" y="94.5" class="pill-teal" text-anchor="middle">Zero-copy view</text>
+
+  <!-- Source vector x (4,) -->
+  <rect x="44" y="108" width="360" height="36" rx="8" fill="#f5f4ee" stroke="#cad6cd" stroke-width="1"/>
+  <text x="54" y="130" class="mono">x = arange(4)</text>
+  <rect x="154" y="116" width="26" height="20" rx="5" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="167" y="130" class="pill-num-t" text-anchor="middle">4</text>
+  <g fill="#fffdf7" stroke="#cad6cd" stroke-width="1">
+    <rect x="194" y="114" width="34" height="24" rx="4"/>
+    <rect x="232" y="114" width="34" height="24" rx="4"/>
+    <rect x="270" y="114" width="34" height="24" rx="4"/>
+    <rect x="308" y="114" width="34" height="24" rx="4"/>
+  </g>
+  <g class="mono" text-anchor="middle">
+    <text x="211" y="130">0</text>
+    <text x="249" y="130">1</text>
+    <text x="287" y="130">2</text>
+    <text x="325" y="130">3</text>
+  </g>
+  <text x="374" y="130" class="mono-sm" text-anchor="middle">(4,)</text>
+
+  <!-- Branch arrows -->
+  <line x1="130" y1="144" x2="130" y2="162" stroke="#175c51" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
+  <line x1="315" y1="144" x2="315" y2="162" stroke="#5b46a8" stroke-width="1.5" marker-end="url(#arrow-purple)"/>
+
+  <!-- Sub-card A: Column x[:, None] (4, 1) -->
+  <rect x="44" y="166" width="172" height="102" rx="8" fill="#f5faf7" stroke="#228073" stroke-width="1.15"/>
+  <text x="53" y="183" class="mono-t">x[:, None]</text>
+  <rect x="148" y="170" width="24" height="18" rx="4" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="160" y="183" class="pill-num-t" text-anchor="middle">4</text>
+  <rect x="176" y="170" width="24" height="18" rx="4" fill="#eef1ec" stroke="#9aa8a0" stroke-width="1"/>
+  <text x="188" y="183" class="pill-one" text-anchor="middle">1</text>
+
+  <g fill="#d3ece2" stroke="#228073" stroke-width="1">
+    <rect x="54" y="193" width="34" height="16" rx="3"/>
+    <rect x="54" y="211" width="34" height="16" rx="3"/>
+    <rect x="54" y="229" width="34" height="16" rx="3"/>
+    <rect x="54" y="247" width="34" height="16" rx="3"/>
+  </g>
+  <g class="mono-t" text-anchor="middle">
+    <text x="71" y="205">0</text>
+    <text x="71" y="223">1</text>
+    <text x="71" y="241">2</text>
+    <text x="71" y="259">3</text>
+  </g>
+  <text x="100" y="209" class="head-teal">Column (4, 1)</text>
+  <text x="100" y="226" class="small">axis 0: 4 (kept)</text>
+  <text x="100" y="241" class="small">axis 1: 1 (new)</text>
+  <text x="100" y="257" class="mono-sm">stride (8, 0)</text>
+
+  <!-- Sub-card B: Row x[None, :] (1, 4) -->
+  <rect x="226" y="166" width="178" height="102" rx="8" fill="#f8f6fc" stroke="#7d68c4" stroke-width="1.15"/>
+  <text x="235" y="183" class="mono-p">x[None, :]</text>
+  <rect x="334" y="170" width="24" height="18" rx="4" fill="#eef1ec" stroke="#9aa8a0" stroke-width="1"/>
+  <text x="346" y="183" class="pill-one" text-anchor="middle">1</text>
+  <rect x="362" y="170" width="24" height="18" rx="4" fill="#ece8f8" stroke="#7d68c4" stroke-width="1"/>
+  <text x="374" y="183" class="pill-num-p" text-anchor="middle">4</text>
+
+  <g fill="#ece8f8" stroke="#7d68c4" stroke-width="1">
+    <rect x="236" y="196" width="36" height="22" rx="4"/>
+    <rect x="276" y="196" width="36" height="22" rx="4"/>
+    <rect x="316" y="196" width="36" height="22" rx="4"/>
+    <rect x="356" y="196" width="36" height="22" rx="4"/>
+  </g>
+  <g class="mono-p" text-anchor="middle">
+    <text x="254" y="211">0</text>
+    <text x="294" y="211">1</text>
+    <text x="334" y="211">2</text>
+    <text x="374" y="211">3</text>
+  </g>
+  <text x="236" y="237" class="small">Row (1, 4) · axis 0: 1 (new)</text>
+  <text x="236" y="255" class="mono-sm">stride (0, 8) · = np.newaxis</text>
+
+  <!-- Why None rather than 1 badge -->
+  <rect x="44" y="278" width="360" height="52" rx="8" fill="#fbf0de" stroke="#c4853b" stroke-width="1.15"/>
+  <text x="56" y="295" class="head-amber">Why None rather than 1?</text>
+  <text x="56" y="311" class="small">Integer 1 already means "select coordinate 1" (drops the axis).</text>
+  <text x="56" y="324" class="small">None is an indexing operation ("insert axis"), not a shape size.</text>
+
+  <!-- ==================== RIGHT PANEL: C-Order Re-addressing ==================== -->
+  <rect x="434" y="72" width="418" height="270" rx="12" fill="#fffdf7" stroke="#228073" stroke-width="1.3"/>
+  <text x="450" y="95" class="sec-teal">C-order bijective re-addressing</text>
+  <rect x="698" y="81" width="138" height="20" rx="10" fill="#d3ece2" stroke="#228073" stroke-width="1"/>
+  <text x="767" y="94.5" class="pill-teal" text-anchor="middle">Reshape (3, 4) → (12,)</text>
+
+  <!-- 2D Grid (3, 4) -->
+  <text x="450" y="119" class="label">2D grid (i, j) · shape (3, 4)</text>
+  <g class="tiny" text-anchor="middle">
+    <text x="485" y="133">j=0</text>
+    <text x="517" y="133">j=1</text>
+    <text x="549" y="133">j=2</text>
+    <text x="581" y="133">j=3</text>
+  </g>
+  <g class="tiny" text-anchor="end">
+    <text x="465" y="151">i=0</text>
+    <text x="465" y="174">i=1</text>
+    <text x="465" y="197">i=2</text>
+  </g>
+  <!-- Row 0 (teal) -->
+  <g fill="#d3ece2" stroke="#228073" stroke-width="1">
+    <rect x="470" y="137" width="30" height="20" rx="4"/>
+    <rect x="502" y="137" width="30" height="20" rx="4"/>
+    <rect x="534" y="137" width="30" height="20" rx="4"/>
+    <rect x="566" y="137" width="30" height="20" rx="4"/>
+  </g>
+  <g class="mono-t" text-anchor="middle">
+    <text x="485" y="151">0</text>
+    <text x="517" y="151">1</text>
+    <text x="549" y="151">2</text>
+    <text x="581" y="151">3</text>
+  </g>
+  <!-- Row 1 (purple) -->
+  <g fill="#ece8f8" stroke="#7d68c4" stroke-width="1">
+    <rect x="470" y="160" width="30" height="20" rx="4"/>
+    <rect x="502" y="160" width="30" height="20" rx="4"/>
+    <rect x="534" y="160" width="30" height="20" rx="4"/>
+    <rect x="566" y="160" width="30" height="20" rx="4"/>
+  </g>
+  <g class="mono-p" text-anchor="middle">
+    <text x="485" y="174">4</text>
+    <text x="517" y="174">5</text>
+    <text x="549" y="174">6</text>
+    <text x="581" y="174">7</text>
+  </g>
+  <!-- Row 2 (amber) -->
+  <g fill="#fbf0de" stroke="#c4853b" stroke-width="1">
+    <rect x="470" y="183" width="30" height="20" rx="4"/>
+    <rect x="502" y="183" width="30" height="20" rx="4"/>
+    <rect x="534" y="183" width="30" height="20" rx="4"/>
+    <rect x="566" y="183" width="30" height="20" rx="4"/>
+  </g>
+  <g class="mono-a" text-anchor="middle">
+    <text x="485" y="197">8</text>
+    <text x="517" y="197">9</text>
+    <text x="549" y="197">10</text>
+    <text x="581" y="197">11</text>
+  </g>
+
+  <!-- Bijection Formula Card -->
+  <rect x="612" y="112" width="224" height="91" rx="8" fill="#f5f4ee" stroke="#cad6cd" stroke-width="1"/>
+  <text x="624" y="130" class="head-teal">Bijective coordinate map</text>
+  <text x="624" y="149" class="mono-t">k = i·4 + j</text>
+  <text x="624" y="168" class="mono-p">i = k // 4,  j = k % 4</text>
+  <text x="624" y="190" class="small">Row-major: rightmost j varies fastest</text>
+
+  <!-- 1D Stream (12,) -->
+  <text x="450" y="223" class="label">1D stream k ∈ [0, 12) — same contiguous buffer, zero copy</text>
+  <g stroke-width="1">
+    <rect x="450" y="230" width="32" height="25" rx="3" fill="#d3ece2" stroke="#228073"/>
+    <rect x="482" y="230" width="32" height="25" rx="3" fill="#d3ece2" stroke="#228073"/>
+    <rect x="514" y="230" width="32" height="25" rx="3" fill="#d3ece2" stroke="#228073"/>
+    <rect x="546" y="230" width="32" height="25" rx="3" fill="#d3ece2" stroke="#228073"/>
+    <rect x="578" y="230" width="32" height="25" rx="3" fill="#ece8f8" stroke="#7d68c4"/>
+    <rect x="610" y="230" width="32" height="25" rx="3" fill="#ece8f8" stroke="#7d68c4"/>
+    <rect x="642" y="230" width="32" height="25" rx="3" fill="#ece8f8" stroke="#7d68c4"/>
+    <rect x="674" y="230" width="32" height="25" rx="3" fill="#ece8f8" stroke="#7d68c4"/>
+    <rect x="706" y="230" width="32" height="25" rx="3" fill="#fbf0de" stroke="#c4853b"/>
+    <rect x="738" y="230" width="32" height="25" rx="3" fill="#fbf0de" stroke="#c4853b"/>
+    <rect x="770" y="230" width="32" height="25" rx="3" fill="#fbf0de" stroke="#c4853b"/>
+    <rect x="802" y="230" width="32" height="25" rx="3" fill="#fbf0de" stroke="#c4853b"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="466" y="246.5" class="mono-t">0</text>
+    <text x="498" y="246.5" class="mono-t">1</text>
+    <text x="530" y="246.5" class="mono-t">2</text>
+    <text x="562" y="246.5" class="mono-t">3</text>
+    <text x="594" y="246.5" class="mono-p">4</text>
+    <text x="626" y="246.5" class="mono-p">5</text>
+    <text x="658" y="246.5" class="mono-p">6</text>
+    <text x="690" y="246.5" class="mono-p">7</text>
+    <text x="722" y="246.5" class="mono-a">8</text>
+    <text x="754" y="246.5" class="mono-a">9</text>
+    <text x="786" y="246.5" class="mono-a">10</text>
+    <text x="818" y="246.5" class="mono-a">11</text>
+  </g>
+  <g class="tiny" text-anchor="middle">
+    <text x="514" y="269">row i=0  (k = 0..3)</text>
+    <text x="642" y="269">row i=1  (k = 4..7)</text>
+    <text x="770" y="269">row i=2  (k = 8..11)</text>
+  </g>
+
+  <!-- Zero-copy stride condition banner -->
+  <rect x="450" y="278" width="386" height="52" rx="8" fill="#175c51"/>
+  <text x="462" y="297" class="head-on">Zero-copy stride condition: s₀ = 4 · s₁</text>
+  <rect x="694" y="284" width="130" height="18" rx="9" fill="#228073"/>
+  <text x="759" y="296.5" class="mono-pill-on" text-anchor="middle">(64,16,8) → (16,8)</text>
+  <text x="462" y="318" class="mono-on">i·64 + j·16  =  (4i + j)·16  =  k·16 B  (no bytes moved)</text>
+</svg>

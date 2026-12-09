@@ -1,0 +1,1166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coordinate-Space Shape Predictor &amp; Inspector</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --paper: #f5f4ee;
+    --tile: #fffdf7;
+    --subtile: #eef1ec;
+    --ink: #172e2b;
+    --muted: #455d56;
+    --line: #cad6cd;
+    --active: #d3ece2;
+    --accent: #175c51;
+    --on: #fffdf7;
+    --purple: #5b46a8;
+    --purple-bg: #ece8f8;
+    --amber: #8a5010;
+    --amber-bg: #fbf0de;
+    --warn: #a33b35;
+    --warn-bg: #faeae8;
+    --badge-bg: rgba(23, 92, 81, 0.10);
+    font: 14px/1.45 system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --paper: #192725;
+    --tile: #233331;
+    --subtile: #1f2e2c;
+    --ink: #e7f2ec;
+    --muted: #b5c8c1;
+    --line: #49625c;
+    --active: #274a42;
+    --accent: #a7e1cf;
+    --on: #132b25;
+    --purple: #c6b8ff;
+    --purple-bg: #322b50;
+    --amber: #f4c079;
+    --amber-bg: #45331d;
+    --warn: #f8aca5;
+    --warn-bg: #492523;
+    --badge-bg: rgba(167, 225, 207, 0.14);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --paper: #192725;
+      --tile: #233331;
+      --subtile: #1f2e2c;
+      --ink: #e7f2ec;
+      --muted: #b5c8c1;
+      --line: #49625c;
+      --active: #274a42;
+      --accent: #a7e1cf;
+      --on: #132b25;
+      --purple: #c6b8ff;
+      --purple-bg: #322b50;
+      --amber: #f4c079;
+      --amber-bg: #45331d;
+      --warn: #f8aca5;
+      --warn-bg: #492523;
+      --badge-bg: rgba(167, 225, 207, 0.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: transparent; }
+  main {
+    padding: clamp(.7rem, 2.2vw, 1.05rem);
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+  }
+  .lab-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .45rem .75rem;
+    margin-bottom: .55rem;
+  }
+  .title-wrap { min-width: 0; }
+  h1 {
+    font: 400 clamp(1.2rem, 3.2vw, 1.5rem)/1.12 Georgia, serif;
+    margin: 0;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    margin: .18rem 0 0;
+    font-size: .82rem;
+    color: var(--muted);
+  }
+  button {
+    font: inherit;
+    color: var(--ink);
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .48rem;
+    cursor: pointer;
+    transition: border-color .14s ease, background-color .14s ease, color .14s ease;
+  }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .quiz-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .36rem .72rem;
+    font-size: .8rem;
+    font-weight: 600;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .quiz-toggle[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+  }
+  .quiz-dot {
+    width: .52rem;
+    height: .52rem;
+    border-radius: 999px;
+    background: var(--muted);
+  }
+  .quiz-toggle[aria-pressed="true"] .quiz-dot {
+    background: var(--on);
+  }
+  .presets {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .36rem;
+    margin-bottom: .7rem;
+  }
+  .preset-btn {
+    text-align: left;
+    padding: .34rem .48rem;
+    display: flex;
+    flex-direction: column;
+    gap: .08rem;
+    min-height: 2.65rem;
+  }
+  .preset-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+  }
+  .preset-code {
+    font: 700 .76rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .preset-label {
+    font-size: .71rem;
+    line-height: 1.2;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .preset-btn[aria-pressed="true"] .preset-label {
+    color: var(--on);
+    opacity: .88;
+  }
+  .stage {
+    display: grid;
+    grid-template-columns: minmax(0, 1.06fr) minmax(0, 1fr);
+    gap: .7rem;
+    align-items: stretch;
+  }
+  .card {
+    background: var(--tile);
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    padding: .72rem .82rem;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    min-width: 0;
+  }
+  .card-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .4rem;
+    flex-wrap: wrap;
+  }
+  .expr-pill {
+    font: 700 .92rem/1.3 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--accent);
+    background: var(--badge-bg);
+    border: 1px solid var(--line);
+    border-radius: .42rem;
+    padding: .18rem .5rem;
+  }
+  .meta-tag {
+    font: 600 .73rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--muted);
+  }
+  .sub-toggle {
+    display: inline-flex;
+    gap: .28rem;
+  }
+  .mini-btn {
+    padding: .18rem .5rem;
+    font: 600 .74rem/1.2 ui-monospace, Menlo, Consolas, monospace;
+    border-radius: .38rem;
+  }
+  .mini-btn[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+  }
+  .grid-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: .38rem;
+  }
+  .coord-grid {
+    display: grid;
+    grid-template-columns: 1.55rem repeat(4, minmax(0, 1fr));
+    gap: .25rem;
+    align-items: center;
+  }
+  .axis-hdr {
+    text-align: center;
+    font: 600 .7rem/1.1 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--muted);
+  }
+  .gcell {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.55rem;
+    padding: .16rem .2rem;
+    border-radius: .4rem;
+    border: 1px solid var(--line);
+    background: var(--subtile);
+    color: var(--muted);
+    font: 600 .73rem/1.15 ui-monospace, Menlo, Consolas, monospace;
+    user-select: none;
+  }
+  .gcell .vec {
+    font-size: .68rem;
+    opacity: .82;
+  }
+  .gcell.sel-teal {
+    background: var(--active);
+    border-color: var(--accent);
+    color: var(--ink);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .gcell.sel-purple {
+    background: var(--purple-bg);
+    border-color: var(--purple);
+    color: var(--purple);
+    box-shadow: inset 0 0 0 1px var(--purple);
+  }
+  .gcell.sel-amber {
+    background: var(--amber-bg);
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+  .gcell.sel-warn {
+    background: var(--warn-bg);
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+  button.gcell {
+    width: 100%;
+    cursor: pointer;
+  }
+  button.gcell:hover {
+    border-color: var(--accent);
+  }
+  .grid-caption {
+    font-size: .76rem;
+    color: var(--muted);
+    line-height: 1.38;
+  }
+  /* 4D Axis-Pill Visualizer */
+  .axis-viz {
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    padding: .3rem 0;
+  }
+  .axis-row {
+    display: flex;
+    flex-direction: column;
+    gap: .24rem;
+  }
+  .axis-row-label {
+    font-size: .72rem;
+    font-weight: 700;
+    color: var(--muted);
+    letter-spacing: .02em;
+    text-transform: uppercase;
+  }
+  .pill-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .35rem;
+  }
+  .apill {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 3.1rem;
+    padding: .28rem .48rem;
+    border-radius: .46rem;
+    border: 1.5px solid var(--line);
+    background: var(--subtile);
+    font: 700 .9rem/1.15 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--ink);
+  }
+  .apill small {
+    font: 600 .65rem/1.15 system-ui, sans-serif;
+    color: var(--muted);
+    margin-top: .1rem;
+  }
+  .apill.teal {
+    background: var(--active);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .apill.teal small { color: var(--accent); }
+  .apill.purple {
+    background: var(--purple-bg);
+    border-color: var(--purple);
+    color: var(--purple);
+  }
+  .apill.purple small { color: var(--purple); }
+  .apill.amber {
+    background: var(--amber-bg);
+    border-color: var(--amber);
+    color: var(--amber);
+  }
+  .apill.amber small { color: var(--amber); }
+  .apill.warn {
+    background: var(--warn-bg);
+    border-color: var(--warn);
+    color: var(--warn);
+  }
+  .apill.warn small { color: var(--warn); }
+  .apill.mystery {
+    border-style: dashed;
+    color: var(--muted);
+    background: transparent;
+  }
+  .arrow-row {
+    font: 700 .78rem/1.2 ui-monospace, Menlo, Consolas, monospace;
+    color: var(--accent);
+    padding-left: .2rem;
+  }
+  /* Right card: Verdict, Derivation & Quiz */
+  .verdict-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .38rem;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    padding: .2rem .55rem;
+    border-radius: 999px;
+    font: 700 .73rem/1.25 system-ui, sans-serif;
+    letter-spacing: .02em;
+    border: 1px solid transparent;
+  }
+  .badge.view {
+    background: var(--active);
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .badge.copy {
+    background: var(--warn-bg);
+    color: var(--warn);
+    border-color: var(--warn);
+  }
+  .badge.kind {
+    background: var(--subtile);
+    color: var(--muted);
+    border-color: var(--line);
+  }
+  .shape-box {
+    background: var(--subtile);
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    padding: .5rem .62rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    flex-wrap: wrap;
+  }
+  .shape-label {
+    font-size: .74rem;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .03em;
+  }
+  .shape-val {
+    font: 700 1.05rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: var(--ink);
+  }
+  .derivation {
+    background: var(--subtile);
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    padding: .52rem .62rem;
+    font: .79rem/1.48 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap;
+    color: var(--ink);
+  }
+  .takeaway {
+    font-size: .8rem;
+    line-height: 1.42;
+    color: var(--muted);
+    border-left: 3px solid var(--accent);
+    padding: .12rem 0 .12rem .58rem;
+    margin-top: auto;
+  }
+  .takeaway.warn-note {
+    border-left-color: var(--warn);
+    color: var(--warn);
+  }
+  /* Quiz Panel */
+  .quiz-box {
+    display: flex;
+    flex-direction: column;
+    gap: .52rem;
+    flex: 1;
+  }
+  .quiz-q {
+    font-size: .78rem;
+    font-weight: 700;
+    color: var(--ink);
+    margin-bottom: .24rem;
+  }
+  .choice-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .32rem;
+  }
+  .choice-btn {
+    padding: .34rem .45rem;
+    font: 600 .8rem/1.2 ui-monospace, Menlo, Consolas, monospace;
+    text-align: center;
+  }
+  .choice-btn.sans {
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: .78rem;
+  }
+  .choice-btn[aria-pressed="true"] {
+    background: var(--active);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .reveal-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-top: auto;
+    padding-top: .2rem;
+  }
+  .reveal-btn {
+    background: var(--accent);
+    color: var(--on);
+    border-color: var(--accent);
+    padding: .4rem .88rem;
+    font-size: .82rem;
+    font-weight: 700;
+    border-radius: .48rem;
+  }
+  .reveal-btn:hover { opacity: .92; }
+  .quiz-hint {
+    font-size: .74rem;
+    color: var(--muted);
+  }
+  .feedback-bar {
+    padding: .36rem .56rem;
+    border-radius: .48rem;
+    font-size: .78rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .4rem;
+  }
+  .feedback-bar.ok {
+    background: var(--active);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+  .feedback-bar.miss {
+    background: var(--warn-bg);
+    color: var(--warn);
+    border: 1px solid var(--warn);
+  }
+  @media (max-width: 650px) {
+    .presets { gap: .28rem; }
+    .preset-btn { padding: .28rem .38rem; }
+    .preset-code { font-size: .71rem; }
+    .preset-label { font-size: .67rem; }
+    .card { padding: .58rem .62rem; gap: .42rem; }
+    .gcell { min-height: 2.25rem; font-size: .67rem; }
+    .gcell .vec { font-size: .62rem; }
+    .apill { min-width: 2.45rem; font-size: .78rem; padding: .2rem .32rem; }
+    .derivation { font-size: .73rem; padding: .42rem .5rem; }
+    .takeaway { font-size: .75rem; }
+  }
+  @media (max-width: 560px) {
+    .presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stage { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 420px) {
+    .gcell { min-height: 2.2rem; font-size: .66rem; }
+    .apill { min-width: 2.45rem; font-size: .78rem; padding: .2rem .3rem; }
+  }
+</style>
+<script>
+(function syncTheme() {
+  const root = document.documentElement;
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+
+  function normalize(value) {
+    return value === "dark" || value === "light" ? value : null;
+  }
+
+  function readTheme() {
+    try {
+      if (window.parent && window.parent !== window) {
+        const parentTheme = normalize(
+          window.parent.document.documentElement.getAttribute("saved-theme")
+        );
+        if (parentTheme) return parentTheme;
+      }
+    } catch {}
+    try {
+      const stored = normalize(window.localStorage.getItem("theme"));
+      if (stored) return stored;
+    } catch {}
+    return media.matches ? "dark" : "light";
+  }
+
+  function apply(explicit) {
+    root.setAttribute("data-theme", normalize(explicit) || readTheme());
+  }
+
+  apply();
+
+  try {
+    if (window.parent && window.parent !== window) {
+      new MutationObserver(() => apply()).observe(
+        window.parent.document.documentElement,
+        { attributes: true, attributeFilter: ["saved-theme"] }
+      );
+    }
+  } catch {}
+
+  try {
+    window.addEventListener("storage", event => {
+      if (event.key === "theme") apply(event.newValue);
+    });
+  } catch {}
+
+  window.addEventListener("message", event => {
+    if (event.data && event.data.type === "theme") apply(event.data.theme);
+  });
+
+  if (typeof media.addEventListener === "function") {
+    media.addEventListener("change", () => apply());
+  }
+})();
+</script>
+</head>
+<body>
+<main id="lab-root">
+  <div class="lab-header">
+    <div class="title-wrap">
+      <h1>Coordinate-space shape predictor</h1>
+      <p class="subtitle">Derive output shape &amp; View/Copy behavior on <code>A:(3,4,2)</code> and <code>X:(5,6,7,8)</code>.</p>
+    </div>
+    <button type="button" class="quiz-toggle" id="quiz-toggle" aria-pressed="false">
+      <span class="quiz-dot" aria-hidden="true"></span>
+      <span id="quiz-toggle-label">Quiz Mode (Hide Answer)</span>
+    </button>
+  </div>
+
+  <div class="presets" id="presets" role="group" aria-label="Choose indexing operation"></div>
+
+  <div class="stage">
+    <section class="card" id="visual-card" aria-label="Coordinate space visual"></section>
+    <section class="card" id="result-card" aria-label="Shape derivation and verdict" aria-live="polite"></section>
+  </div>
+</main>
+<script>
+"use strict";
+
+const DEFAULT_MASK = [
+  [true,  false, true,  false],
+  [false, true,  false, false],
+  [true,  false, false, true ],
+];
+
+const state = {
+  presetId: "drop-keep",
+  dropVariant: "drop", // "drop" -> A[0], "keep" -> A[0:1]
+  mask: DEFAULT_MASK.map(row => row.slice()),
+  quizMode: false,
+  revealed: false,
+  guessShape: null,
+  guessMem: null,
+};
+
+function el(tag, text = "", className = "") {
+  const node = document.createElement(tag);
+  if (text !== "") node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function getMaskCoords() {
+  const coords = [];
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 4; j++) {
+      if (state.mask[i][j]) coords.push([i, j]);
+    }
+  }
+  return coords;
+}
+
+const PRESETS = [
+  {
+    id: "drop-keep",
+    shortCode: "A[0] vs A[0:1]",
+    shortLabel: "Drop vs Keep",
+    inputMeta: "A:(3, 4, 2)",
+    kind: "Basic indexing",
+    memory: "View",
+    getSpec() {
+      const isDrop = state.dropVariant === "drop";
+      return {
+        expr: isDrop ? "A[0]" : "A[0:1]",
+        shapeStr: isDrop ? "(4, 2)" : "(1, 4, 2)",
+        outputPills: isDrop
+          ? [{ val: "4", tag: "axis 1", tone: "teal" }, { val: "2", tag: "vec", tone: "neutral" }]
+          : [{ val: "1", tag: "0:1 kept", tone: "purple" }, { val: "4", tag: "axis 1", tone: "teal" }, { val: "2", tag: "vec", tone: "neutral" }],
+        derivation: isDrop
+          ? "A.shape = (3, 4, 2)\nScalar index 0 fixes & DROPS axis 0\nRemaining axes: (4, 2)"
+          : "A.shape = (3, 4, 2)\nSlice 0:1 selects length-1 range & KEEPS axis 0\nResult shape: (1, 4, 2)",
+        takeaway: isDrop
+          ? "A scalar coordinate consumes its axis. Both A[0] and A[0:1] share memory with A (zero-copy views)."
+          : "A slice always preserves its axis, even when length is 1. Compare A[0] → (4, 2) vs A[0:1] → (1, 4, 2).",
+        distractors: isDrop
+          ? ["(4, 2)", "(1, 4, 2)", "(3, 4)", "(2,)"]
+          : ["(1, 4, 2)", "(4, 2)", "(1, 3, 4, 2)", "(3, 1, 2)"],
+        visualType: "grid-drop-keep",
+      };
+    },
+  },
+  {
+    id: "singleton",
+    shortCode: "A[:, None, :]",
+    shortLabel: "Singleton Insert",
+    inputMeta: "A:(3, 4, 2)",
+    kind: "Axis insertion",
+    memory: "View",
+    getSpec() {
+      return {
+        expr: "A[:, None, :]",
+        shapeStr: "(3, 1, 4, 2)",
+        outputPills: [
+          { val: "3", tag: ":", tone: "neutral" },
+          { val: "1", tag: "None", tone: "purple" },
+          { val: "4", tag: ":", tone: "neutral" },
+          { val: "2", tag: "rest", tone: "neutral" },
+        ],
+        derivation: "A.shape = (3, 4, 2)\n':' keeps 3 · None inserts 1 (stride 0) · ':' keeps 4 · trailing 2\nOutput: (3, 1, 4, 2)  —  0 bytes copied",
+        takeaway: "None (= np.newaxis) is an axis-insert op, not a size. It inserts a stride-0 singleton without consuming any axis.",
+        distractors: ["(3, 1, 4, 2)", "(3, 4, 1, 2)", "(1, 3, 4, 2)", "(3, 2)"],
+        visualType: "grid-singleton",
+      };
+    },
+  },
+  {
+    id: "paired",
+    shortCode: "A[I, J]",
+    shortLabel: "Paired Diagonal",
+    inputMeta: "A:(3,4,2) · I=J=[0,1,2]",
+    kind: "Paired gather (zip)",
+    memory: "Copy",
+    getSpec() {
+      return {
+        expr: "A[[0,1,2], [0,1,2]]",
+        shapeStr: "(3, 2)",
+        outputPills: [
+          { val: "3", tag: "bcast(I,J)", tone: "teal" },
+          { val: "2", tag: "vec", tone: "neutral" },
+        ],
+        derivation: "I:(3,) & J:(3,) broadcast to (3,) — paired 1-to-1\nSamples (0,0), (1,1), (2,2) → replaces axes 0,1\nOutput: (3,) + trailing (2,) = (3, 2)",
+        takeaway: "Matching 1D index arrays zip element-by-element: R[k] = A[I[k], J[k]]. Fancy indexing always returns a copy.",
+        distractors: ["(3, 2)", "(3, 3, 2)", "(6, 2)", "(3, 4, 2)"],
+        visualType: "grid-paired",
+      };
+    },
+  },
+  {
+    id: "cartesian",
+    shortCode: "A[I[:,None], J[None,:]]",
+    shortLabel: "Cartesian Grid",
+    inputMeta: "A:(3,4,2) · I:(3,1), J:(1,3)",
+    kind: "Cartesian product",
+    memory: "Copy",
+    getSpec() {
+      return {
+        expr: "A[I[:, None], J[None, :]]",
+        shapeStr: "(3, 3, 2)",
+        outputPills: [
+          { val: "3", tag: "I[:,None]", tone: "purple" },
+          { val: "3", tag: "J[None,:]", tone: "purple" },
+          { val: "2", tag: "vec", tone: "neutral" },
+        ],
+        derivation: "I[:,None]:(3,1) & J[None,:]:(1,3) → broadcast (3, 3)\nSamples all 9 pairs (i,j) ∈ {0,1,2}×{0,1,2}\nOutput: (3, 3) + trailing (2,) = (3, 3, 2)",
+        takeaway: "Give independent coordinates orthogonal axes via None (or np.ix_) so broadcasting builds the full 2D grid.",
+        distractors: ["(3, 3, 2)", "(3, 2)", "(3, 4, 2)", "(9, 2)"],
+        visualType: "grid-cartesian",
+      };
+    },
+  },
+  {
+    id: "mask",
+    shortCode: "A[mask]",
+    shortLabel: "Boolean Enumeration",
+    inputMeta: "A:(3,4,2) · mask:(3,4) bool",
+    kind: "Boolean enumeration",
+    memory: "Copy",
+    getSpec() {
+      const coords = getMaskCoords();
+      const n = coords.length;
+      const sample = coords.slice(0, 5).map(([i, j]) => `(${i},${j})`).join(" ") + (n > 5 ? " …" : "");
+      return {
+        expr: "A[mask]",
+        shapeStr: `(${n}, 2)`,
+        outputPills: [
+          { val: String(n), tag: "n_true", tone: "teal" },
+          { val: "2", tag: "vec", tone: "neutral" },
+        ],
+        derivation: `mask.shape = (3, 4) matches leading axes (a, b)\nnp.nonzero(mask) → ${n} pairs: ${sample || "(none)"}\nOutput: (n_true, 2) = (${n}, 2)`,
+        takeaway: "A boolean mask is a predicate, not an address array: A[mask] == A[np.nonzero(mask)]. Click cells left to toggle!",
+        distractors: [`(${n}, 2)`, "(3, 4, 2)", "(3, 4, 4, 2)", `(${n},)`],
+        visualType: "grid-mask",
+      };
+    },
+  },
+  {
+    id: "bool-int-trap",
+    shortCode: "A[mask.astype(int)]",
+    shortLabel: "Bool-vs-Int Trap",
+    inputMeta: "A:(3,4,2) · idx:(3,4) int (0/1)",
+    kind: "Integer fancy trap",
+    memory: "Copy",
+    warnTakeaway: true,
+    getSpec() {
+      return {
+        expr: "A[mask.astype(int)]",
+        shapeStr: "(3, 4, 4, 2)",
+        outputPills: [
+          { val: "3", tag: "idx r", tone: "warn" },
+          { val: "4", tag: "idx c", tone: "warn" },
+          { val: "4", tag: "A ax1", tone: "amber" },
+          { val: "2", tag: "A ax2", tone: "neutral" },
+        ],
+        derivation: "mask.astype(int) is an INTEGER array of shape (3, 4)!\nIt indexes AXIS 0 ONLY (each 0→A[0], 1→A[1] of shape (4,2))\nReplace axis 0 (3) with (3, 4) → (3, 4, 4, 2)",
+        takeaway: "TRAP: Converting bool→int changes semantics completely! Instead of filtering (5, 2), every 0/1 fetches a full (4, 2) slice.",
+        distractors: ["(3, 4, 4, 2)", "(5, 2)", "(3, 4, 2)", "(12, 2)"],
+        visualType: "grid-trap",
+      };
+    },
+  },
+  {
+    id: "adjacent",
+    shortCode: "X[:, I, J, :]",
+    shortLabel: "Adjacent Fancy",
+    inputMeta: "X:(5,6,7,8) · I,J:(2,3)",
+    kind: "In-place broadcast",
+    memory: "Copy",
+    getSpec() {
+      return {
+        expr: "X[:, I, J, :]",
+        shapeStr: "(5, 2, 3, 8)",
+        inputAxes: [
+          { size: "5", role: ":", tone: "neutral" },
+          { size: "6", role: "I (2,3)", tone: "teal" },
+          { size: "7", role: "J (2,3)", tone: "teal" },
+          { size: "8", role: ":", tone: "neutral" },
+        ],
+        outputPills: [
+          { val: "5", tag: ":", tone: "neutral" },
+          { val: "2", tag: "I,J", tone: "teal" },
+          { val: "3", tag: "I,J", tone: "teal" },
+          { val: "8", tag: ":", tone: "neutral" },
+        ],
+        derivation: "I:(2,3) & J:(2,3) are ADJACENT at axes 1 & 2\nBroadcast shape (2, 3) replaces (6, 7) IN PLACE\nOutput: (5) + (2, 3) + (8) = (5, 2, 3, 8)",
+        takeaway: "When advanced integer arrays are contiguous (no slice between them), their broadcast shape stays right where they sit.",
+        distractors: ["(5, 2, 3, 8)", "(2, 3, 5, 8)", "(5, 2, 3, 2, 3, 8)", "(5, 6, 7, 8)"],
+        visualType: "axes-4d",
+        arrowNote: "Adjacent I, J → broadcast (2, 3) stays at axes 1–2",
+      };
+    },
+  },
+  {
+    id: "non-adjacent",
+    shortCode: "X[:, I, :, J]",
+    shortLabel: "Non-Adjacent Jump",
+    inputMeta: "X:(5,6,7,8) · I,J:(2,3)",
+    kind: "Moved to front!",
+    memory: "Copy",
+    getSpec() {
+      return {
+        expr: "X[:, I, :, J]",
+        shapeStr: "(2, 3, 5, 7)",
+        inputAxes: [
+          { size: "5", role: ":", tone: "neutral" },
+          { size: "6", role: "I (2,3)", tone: "purple" },
+          { size: "7", role: ": (split!)", tone: "amber" },
+          { size: "8", role: "J (2,3)", tone: "purple" },
+        ],
+        outputPills: [
+          { val: "2", tag: "I,J front", tone: "purple" },
+          { val: "3", tag: "I,J front", tone: "purple" },
+          { val: "5", tag: "ax 0 :", tone: "neutral" },
+          { val: "7", tag: "ax 2 :", tone: "neutral" },
+        ],
+        derivation: "I (axis 1) & J (axis 3) are SEPARATED by slice ':' at axis 2\nNumPy has no single slot → moves broadcast (2, 3) to FRONT\nOutput: (2, 3) + slices (5, 7) = (2, 3, 5, 7)",
+        takeaway: "Caveat: Separating fancy arrays with a slice, ellipsis, or None forces NumPy to prepend their broadcast axes at axis 0.",
+        distractors: ["(2, 3, 5, 7)", "(5, 2, 3, 7)", "(5, 2, 7, 3)", "(2, 3, 5, 8)"],
+        visualType: "axes-4d",
+        arrowNote: "Split by ':' at axis 2 → broadcast (2, 3) jumps to front!",
+      };
+    },
+  },
+];
+
+function getPreset() {
+  return PRESETS.find(p => p.id === state.presetId) || PRESETS[0];
+}
+
+function renderPresets() {
+  const wrap = document.getElementById("presets");
+  wrap.replaceChildren();
+  for (const preset of PRESETS) {
+    const btn = el("button", "", "preset-btn");
+    btn.type = "button";
+    btn.setAttribute("aria-pressed", String(preset.id === state.presetId));
+    btn.append(
+      el("span", preset.shortCode, "preset-code"),
+      el("span", preset.shortLabel, "preset-label")
+    );
+    btn.addEventListener("click", () => {
+      state.presetId = preset.id;
+      state.revealed = false;
+      state.guessShape = null;
+      state.guessMem = null;
+      render();
+    });
+    wrap.append(btn);
+  }
+}
+
+function buildCoordGrid(preset, spec) {
+  const wrap = el("div", "", "grid-wrap");
+  const grid = el("div", "", "coord-grid");
+  grid.append(el("div", "", "axis-hdr"));
+  for (let j = 0; j < 4; j++) grid.append(el("div", `j=${j}`, "axis-hdr"));
+
+  for (let i = 0; i < 3; i++) {
+    grid.append(el("div", `i=${i}`, "axis-hdr"));
+    for (let j = 0; j < 4; j++) {
+      const base = (i * 4 + j) * 2;
+      const isInteractiveMask = spec.visualType === "grid-mask";
+      const cell = el(isInteractiveMask ? "button" : "div", "", "gcell");
+      if (isInteractiveMask) cell.type = "button";
+
+      let topText = `(${i},${j})`;
+      let subText = `[${base},${base + 1}]`;
+      let cls = "";
+
+      if (spec.visualType === "grid-drop-keep") {
+        if (i === 0) cls = state.dropVariant === "drop" ? "sel-teal" : "sel-purple";
+      } else if (spec.visualType === "grid-singleton") {
+        cls = "sel-teal";
+      } else if (spec.visualType === "grid-paired") {
+        if (i === j) cls = "sel-teal";
+      } else if (spec.visualType === "grid-cartesian") {
+        if (i < 3 && j < 3) cls = "sel-purple";
+      } else if (spec.visualType === "grid-mask") {
+        const on = state.mask[i][j];
+        topText = on ? "True" : "False";
+        subText = `[${base},${base + 1}]`;
+        cls = on ? "sel-teal" : "";
+        cell.setAttribute("aria-pressed", String(on));
+        cell.setAttribute("aria-label", `mask[${i},${j}] = ${on}`);
+        cell.addEventListener("click", () => {
+          state.mask[i][j] = !state.mask[i][j];
+          if (state.quizMode) {
+            state.revealed = false;
+            state.guessShape = null;
+          }
+          render();
+        });
+      } else if (spec.visualType === "grid-trap") {
+        const intVal = DEFAULT_MASK[i][j] ? 1 : 0;
+        topText = `idx=${intVal}`;
+        subText = `→ A[${intVal}]`;
+        cls = intVal === 1 ? "sel-warn" : "sel-amber";
+      }
+
+      if (cls) cell.classList.add(cls);
+      cell.append(el("span", topText), el("span", subText, "vec"));
+      grid.append(cell);
+    }
+  }
+  wrap.append(grid);
+
+  const captionMap = {
+    "grid-drop-keep": state.dropVariant === "drop"
+      ? "Row i=0 highlighted (4 vectors of length 2). Scalar 0 drops axis 0."
+      : "Row i=0 highlighted, wrapped in a length-1 outer axis by slice 0:1.",
+    "grid-singleton": "All 12 (i, j) vectors stay untouched; None inserts a new size-1 axis between i (3) and j (4).",
+    "grid-paired": "Only the 3 diagonal coordinates (0,0), (1,1), (2,2) are sampled.",
+    "grid-cartesian": "All 3×3 = 9 combinations of i∈{0,1,2} and j∈{0,1,2} are sampled (col j=3 skipped).",
+    "grid-mask": "Click any cell to toggle True/False. True cells are gathered in row-major order.",
+    "grid-trap": "Each cell holds integer 0 or 1, indexing axis 0 of A to fetch an entire (4, 2) row slice!",
+  };
+  wrap.append(el("div", captionMap[spec.visualType] || "", "grid-caption"));
+  return wrap;
+}
+
+function build4DVisualizer(spec, hidden) {
+  const wrap = el("div", "", "axis-viz");
+
+  const inRow = el("div", "", "axis-row");
+  inRow.append(el("div", "Input axes of X:(5, 6, 7, 8) + index role", "axis-row-label"));
+  const inStrip = el("div", "", "pill-strip");
+  for (const ax of spec.inputAxes) {
+    const p = el("div", "", `apill ${ax.tone}`);
+    p.append(document.createTextNode(ax.size), el("small", ax.role));
+    inStrip.append(p);
+  }
+  inRow.append(inStrip);
+
+  const arrow = el("div", hidden ? "↓ Predict output axis order before revealing" : `↓ ${spec.arrowNote}`, "arrow-row");
+
+  const outRow = el("div", "", "axis-row");
+  outRow.append(el("div", "Output axes", "axis-row-label"));
+  const outStrip = el("div", "", "pill-strip");
+  if (hidden) {
+    for (let k = 0; k < 4; k++) {
+      const p = el("div", "", "apill mystery");
+      p.append(document.createTextNode("?"), el("small", `ax ${k}`));
+      outStrip.append(p);
+    }
+  } else {
+    for (const ax of spec.outputPills) {
+      const p = el("div", "", `apill ${ax.tone}`);
+      p.append(document.createTextNode(ax.val), el("small", ax.tag));
+      outStrip.append(p);
+    }
+  }
+  outRow.append(outStrip);
+
+  wrap.append(inRow, arrow, outRow);
+  return wrap;
+}
+
+function renderVisualCard(preset, spec, hidden) {
+  const card = document.getElementById("visual-card");
+  card.replaceChildren();
+
+  const top = el("div", "", "card-top");
+  top.append(el("span", spec.expr, "expr-pill"));
+
+  if (preset.id === "drop-keep") {
+    const toggleWrap = el("div", "", "sub-toggle");
+    for (const [val, label] of [["drop", "A[0]"], ["keep", "A[0:1]"]]) {
+      const b = el("button", label, "mini-btn");
+      b.type = "button";
+      b.setAttribute("aria-pressed", String(state.dropVariant === val));
+      b.addEventListener("click", () => {
+        state.dropVariant = val;
+        state.revealed = false;
+        state.guessShape = null;
+        state.guessMem = null;
+        render();
+      });
+      toggleWrap.append(b);
+    }
+    top.append(toggleWrap);
+  } else {
+    top.append(el("span", preset.inputMeta, "meta-tag"));
+  }
+  card.append(top);
+
+  if (spec.visualType === "axes-4d") {
+    card.append(build4DVisualizer(spec, hidden));
+  } else {
+    card.append(buildCoordGrid(preset, spec));
+  }
+}
+
+function renderResultCard(preset, spec, hidden) {
+  const card = document.getElementById("result-card");
+  card.replaceChildren();
+
+  if (hidden) {
+    const qBox = el("div", "", "quiz-box");
+
+    // Question 1: Shape
+    const q1 = el("div");
+    q1.append(el("div", "1. Predict the output shape:", "quiz-q"));
+    const shapeGrid = el("div", "", "choice-grid");
+    // Stable deterministic order (rotate slightly by preset index so answer isn't always slot 0)
+    const idxOffset = PRESETS.findIndex(p => p.id === preset.id) % 4;
+    const options = spec.distractors.slice();
+    const rotated = options.map((_, i) => options[(i + idxOffset) % options.length]);
+    for (const opt of rotated) {
+      const btn = el("button", opt, "choice-btn");
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(state.guessShape === opt));
+      btn.addEventListener("click", () => {
+        state.guessShape = opt;
+        render();
+      });
+      shapeGrid.append(btn);
+    }
+    q1.append(shapeGrid);
+
+    // Question 2: View vs Copy
+    const q2 = el("div");
+    q2.append(el("div", "2. View (zero-copy) or Copy?", "quiz-q"));
+    const memGrid = el("div", "", "choice-grid");
+    for (const [val, label] of [["View", "View (zero-copy)"], ["Copy", "Copy (new buffer)"]]) {
+      const btn = el("button", label, "choice-btn sans");
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(state.guessMem === val));
+      btn.addEventListener("click", () => {
+        state.guessMem = val;
+        render();
+      });
+      memGrid.append(btn);
+    }
+    q2.append(memGrid);
+
+    const revealRow = el("div", "", "reveal-row");
+    revealRow.append(el("span", "Pick your guess or reveal directly.", "quiz-hint"));
+    const revealBtn = el("button", "Reveal answer", "reveal-btn");
+    revealBtn.type = "button";
+    revealBtn.addEventListener("click", () => {
+      state.revealed = true;
+      render();
+    });
+    revealRow.append(revealBtn);
+
+    qBox.append(q1, q2, revealRow);
+    card.append(qBox);
+    return;
+  }
+
+  // If revealed in Quiz Mode and user guessed, show compact feedback banner
+  if (state.quizMode && state.revealed && (state.guessShape !== null || state.guessMem !== null)) {
+    const shapeOk = state.guessShape === null || state.guessShape === spec.shapeStr;
+    const memOk = state.guessMem === null || state.guessMem === preset.memory;
+    const allOk = shapeOk && memOk;
+    const fb = el("div", "", `feedback-bar ${allOk ? "ok" : "miss"}`);
+    const parts = [];
+    if (state.guessShape !== null) parts.push(shapeOk ? `Shape ✓ ${spec.shapeStr}` : `Shape ✗ guessed ${state.guessShape}`);
+    if (state.guessMem !== null) parts.push(memOk ? `Memory ✓ ${preset.memory}` : `Memory ✗ guessed ${state.guessMem}`);
+    fb.append(el("span", parts.join("  ·  ")));
+    const hideBtn = el("button", "Hide", "mini-btn");
+    hideBtn.type = "button";
+    hideBtn.addEventListener("click", () => {
+      state.revealed = false;
+      state.guessShape = null;
+      state.guessMem = null;
+      render();
+    });
+    fb.append(hideBtn);
+    card.append(fb);
+  }
+
+  // Badges: View vs Copy + Kind
+  const verdicts = el("div", "", "verdict-row");
+  const memBadge = el(
+    "span",
+    preset.memory === "View" ? "View · Zero-Copy" : "Copy · New Buffer",
+    `badge ${preset.memory === "View" ? "view" : "copy"}`
+  );
+  const kindBadge = el("span", preset.kind, "badge kind");
+  verdicts.append(memBadge, kindBadge);
+  card.append(verdicts);
+
+  // Shape box with axis pills
+  const shapeBox = el("div", "", "shape-box");
+  const leftShape = el("div");
+  leftShape.append(el("div", "Output shape", "shape-label"), el("div", spec.shapeStr, "shape-val"));
+  const pills = el("div", "", "pill-strip");
+  for (const ax of spec.outputPills) {
+    const p = el("div", "", `apill ${ax.tone}`);
+    p.style.minWidth = "2.2rem";
+    p.style.padding = ".18rem .36rem";
+    p.style.fontSize = ".82rem";
+    p.append(document.createTextNode(ax.val), el("small", ax.tag));
+    pills.append(p);
+  }
+  shapeBox.append(leftShape, pills);
+  card.append(shapeBox);
+
+  // Derivation
+  card.append(el("div", spec.derivation, "derivation"));
+
+  // Takeaway
+  card.append(el("div", spec.takeaway, `takeaway${preset.warnTakeaway ? " warn-note" : ""}`));
+}
+
+function render() {
+  const preset = getPreset();
+  const spec = preset.getSpec();
+  const hidden = state.quizMode && !state.revealed;
+
+  const qBtn = document.getElementById("quiz-toggle");
+  qBtn.setAttribute("aria-pressed", String(state.quizMode));
+  document.getElementById("quiz-toggle-label").textContent = state.quizMode
+    ? "Quiz Mode: ON"
+    : "Quiz Mode (Hide Answer)";
+
+  renderPresets();
+  renderVisualCard(preset, spec, hidden);
+  renderResultCard(preset, spec, hidden);
+}
+
+document.getElementById("quiz-toggle").addEventListener("click", () => {
+  state.quizMode = !state.quizMode;
+  state.revealed = false;
+  state.guessShape = null;
+  state.guessMem = null;
+  render();
+});
+
+render();
+</script>
+</body>
+</html>

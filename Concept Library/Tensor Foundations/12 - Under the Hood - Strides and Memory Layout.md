@@ -223,6 +223,21 @@ print("ascontiguousarray C-contig:", c_safe.flags['C_CONTIGUOUS'], c_safe.stride
 
 Trace *why* `a.T.reshape(6)` had to copy: reading `a.T` in C-order visits values `[0, 3, 1, 4, 2, 5]`, whose byte offsets in `a`'s buffer are `[0, 12, 4, 16, 8, 20]` — jumps of `+12, -8, +12, -8, +12`. A 1D array has only **one** stride, so no single constant step can walk those offsets. NumPy has no choice but to allocate a fresh contiguous buffer and copy the elements into it.
 
+By contrast, merging two adjacent axes `(a, b)` into `(a * b)` is a **zero-copy view** whenever the exact stride relation **$s_0 = b \cdot s_1$** holds. On `A = np.arange(24, dtype=np.int64).reshape(3, 4, 2)` (`b = 4`, `A.strides == (64, 16, 8)`), $s_0 = 64 = 4 \times 16 = b \cdot s_1$, so the byte offset factors cleanly into a single constant stride:
+
+$$
+i \cdot 64 + j \cdot 16 = (i \cdot 4 + j) \cdot 16 = k \cdot s_1
+$$
+
+```python
+import numpy as np
+
+A = np.arange(24, dtype=np.int64).reshape(3, 4, 2)
+R = A.reshape(12, 2)
+print(A.strides, R.strides)             # (64, 16, 8) (16, 8) -> s0 == 4 * s1
+print(np.shares_memory(A, R))           # True (zero bytes moved!)
+```
+
 **Cache-locality intuition:** CPUs fetch RAM in contiguous cache lines (typically 64 bytes). Scanning along the axis with the **smallest stride** (columns in C-order, rows in F-order) uses every byte fetched into cache; stepping across huge strides jumps across cache lines and runs dramatically slower on large arrays.
 
 ## Master View vs Copy Reference (Chapters 01–12)
