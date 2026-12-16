@@ -366,6 +366,23 @@ article img:is(
 }
 
 body[data-slug^="cs336/"] article {
+  .callout[data-callout] {
+    --color: var(--secondary);
+    --border: var(--lightgray);
+    --bg: var(--highlight);
+  }
+
+  @media (max-width: 800px) {
+    // Allow for the two-line library title above Quartz's default scroll padding.
+    :is(h2, h3)[id] {
+      scroll-margin-top: 3rem;
+    }
+
+    p > a[href^="#"] {
+      display: inline-block;
+    }
+  }
+
   .math-block, .katex-display {
     display: block;
     max-width: 100%;
