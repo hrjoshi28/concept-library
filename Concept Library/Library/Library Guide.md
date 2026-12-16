@@ -8,6 +8,7 @@ For sequential multi-chapter courses (such as the 14-chapter NumPy Foundations t
 
 | Section | What belongs here |
 | --- | --- |
+| CS336 | Independent lecture companions for Language Modeling from Scratch. Keep Stanford's lecture numbers even when writing out of sequence. |
 | Tensor Foundations | NumPy, axis semantics, tensor operations |
 | PyTorch Foundations | PyTorch tensors, storage/strides, autograd, `nn.Module`, memory/AMP, LLM attention, `torch.compile`, Dispatcher, `torch.func`, distributed scaling |
 | ML Foundations | First-principles ML & Transformer geometry: attention as differentiable memory, positional geometry, Transformer blocks, linear/SSM memory, optimization & scaling |

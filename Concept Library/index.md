@@ -8,6 +8,12 @@ publish: true
 
 A place to build and revisit mental models in mathematics and machine learning. Each guide starts with a concrete question, builds one mental model at a time, and ends with self-contained exercises to test your recall.
 
+## CS336 · Language Modeling from Scratch
+
+[**CS336 lecture notes**](CS336/index.md)
+
+Follow one training run down to the individual bytes. Predict what will fit, what will be slow, and which changes will help. [Lecture 02 · PyTorch and Resource Accounting →](CS336/02%20-%20PyTorch%20and%20Resource%20Accounting.md)
+
 ## Tensor foundations
 
 [**NumPy Foundations — 14-Chapter Sequential Track**](Tensor%20Foundations/index.md)

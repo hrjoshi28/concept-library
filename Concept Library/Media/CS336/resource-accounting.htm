@@ -1,0 +1,346 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CS336 · Resource accounting experiments</title>
+<style>
+:root {
+  color-scheme:light;
+  --page:#f5f5ed; --card:#fffef8; --ink:#193e37; --quiet:#49665e; --line:#c8d8cd;
+  --mint:#c9e7da; --green:#116153; --blue:#366d9d; --amber:#985209; --coral:#ac4235;
+  --rule:rgba(48,94,77,.048); --mono:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  font:15px/1.45 system-ui,sans-serif;
+}
+:root[data-theme=dark] {
+  color-scheme:dark;
+  --page:#1b2c29; --card:#233a35; --ink:#e3f3eb; --quiet:#b6cec3; --line:#466459;
+  --mint:#29554c; --green:#a8e5cc; --blue:#a7cff2; --amber:#ffc17c; --coral:#ffab9b;
+  --rule:rgba(157,205,183,.055);
+}
+* { box-sizing:border-box }
+body { margin:0; color:var(--ink) }
+main { margin:auto; max-width:860px; padding:clamp(12px,3.5vw,24px);
+  background:var(--page); border:1px solid var(--line); border-radius:15px }
+header,.apart,.buttons,.key,.readout { display:flex; align-items:center; gap:.5rem }
+header,.apart { justify-content:space-between }
+.plate,.unit { color:var(--quiet); font:600 11px/1.4 var(--mono); letter-spacing:.085em; text-transform:uppercase }
+.plate { color:var(--green); display:flex; align-items:center; gap:8px }
+.plate::before { content:""; display:inline-block; width:17px; border-top:2px solid }
+h1 { font:normal clamp(21px,4.3vw,28px)/1.12 Georgia,serif; letter-spacing:-.025em; margin:5px 0 0 }
+.buttons { flex-wrap:wrap; margin:15px 0 0; gap:5px }
+button { color:var(--ink); border:1px solid var(--line); background:var(--card); padding:8px 10px;
+  font:600 13px/1.25 system-ui,sans-serif; cursor:pointer; border-radius:7px; min-height:36px }
+.buttons button { flex:1 1 auto }
+button[aria-pressed=true] { background:var(--ink); color:var(--page); border-color:var(--ink) }
+button:hover { border-color:var(--green) }
+button:focus-visible,input:focus-visible { outline:3px solid var(--blue); outline-offset:2px }
+button:disabled { cursor:default; opacity:.5 }
+figure { margin:14px 0; border-block:1px solid var(--line); padding:12px 0;
+  background-image:linear-gradient(90deg,var(--rule) 1px,transparent 1px),linear-gradient(var(--rule) 1px,transparent 1px);
+  background-size:18px 18px }
+p { margin:0 }
+.note { font-size:14px; color:var(--quiet); margin-top:8px }
+b,strong { color:var(--ink) }
+.warn { color:var(--coral) }
+.soft { color:var(--green) }
+svg { display:block; overflow:visible; width:100%; font:12px var(--mono); fill:var(--ink) }
+#chip { width:65px; flex:none }
+.key { flex-wrap:wrap; gap:5px 14px; font-size:12px; margin:8px 0 0; color:var(--quiet) }
+.key span { display:flex; align-items:center; gap:5px }
+.key i { width:10px; height:10px; display:inline-block; border-radius:2px; background:var(--c); border:1px solid var(--line) }
+.readout { flex-wrap:wrap; gap:9px 16px; justify-content:space-between }
+.readout div { flex:auto }
+.readout b { display:block; font:normal clamp(20px,4.3vw,26px)/1.2 Georgia,serif; font-variant-numeric:tabular-nums }
+.readout span { display:block; font-size:12px; color:var(--quiet) }
+.scale { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; margin:12px 0 0; font-size:13px; font-weight:600 }
+.scale output { font-family:var(--mono); font-variant-numeric:tabular-nums }
+input { margin:0; min-width:0; width:100%; height:28px; accent-color:var(--green); cursor:pointer }
+code { font:600 13px/1.5 var(--mono); color:var(--green) }
+#bar { display:flex; height:42px; border-radius:4px; background:var(--card); box-shadow:inset 0 0 0 1px var(--line) }
+#bar span { display:grid; place-items:center; border-right:1px solid var(--page); font:600 14px var(--mono); color:white }
+.limit { position:absolute; left:71.428571%; top:-4px; bottom:-6px; border-left:2px dashed var(--ink) }
+.limit b { position:absolute; top:-20px; left:0; transform:translateX(-50%); font:600 12px var(--mono); white-space:nowrap }
+#fitPlot { position:relative; margin:29px 1px 16px }
+#row,.layers { display:grid; gap:3px; grid-template-columns:repeat(12,1fr) }
+#row button { padding:0; min-width:0; min-height:33px; font:600 13px var(--mono); border-radius:4px }
+#row button:nth-child(4n+3),#row button:nth-child(4n+4) { border-bottom:3px solid var(--amber) }
+#row button:nth-child(4n+1),#row button:nth-child(4n+2) { border-bottom:3px solid var(--green) }
+.layers { grid-template-columns:repeat(8,1fr); margin:5px 0 10px; gap:5px }
+.layers span { background:var(--card); border:1px dashed var(--line); text-align:center; font:13px/38px var(--mono); border-radius:5px }
+.layers .kept { background:var(--green); color:var(--page); border:1px solid var(--green) }
+.layers .rebuilt { background:var(--amber); color:var(--page); border:1px solid var(--amber) }
+.layers .gone { background:transparent; color:var(--quiet); border-color:transparent; text-decoration:line-through }
+#caption { font:600 13px/1.4 var(--mono) }
+#hbar { height:12px; border:1px solid var(--line); background:var(--card); margin:6px 0 0; border-radius:3px }
+#hbar div { height:100%; background:var(--green) }
+@media(max-width:430px) {
+  #chip { width:48px }
+  .readout { gap:8px 12px }
+  button { padding-inline:8px }
+  .buttons.four button { flex:1 0 42% }
+  .scale { gap:7px }
+  .plate { font-size:10px }
+  .unit { font-size:10px }
+  .note { font-size:13px }
+  .key { gap:5px 10px }
+  #row { gap:2px }
+  #row button { font-size:11px }
+}
+</style>
+</head>
+<body>
+<main><noscript>Enable scripts to change the figures. All worked examples are in the accompanying text.</noscript></main>
+<script>
+"use strict";
+const main = document.querySelector("main");
+const $ = id => document.getElementById(id);
+const root = document.documentElement;
+const mq = matchMedia("(prefers-color-scheme: dark)");
+function theme() {
+  let saved;
+  try { saved = parent.document.documentElement.getAttribute("saved-theme"); } catch {}
+  root.dataset.theme = saved || (mq.matches ? "dark" : "light");
+}
+theme();
+mq.addEventListener("change", theme);
+try {
+  if (parent !== window) new MutationObserver(theme).observe(parent.document.documentElement,
+    { attributes:true, attributeFilter:["saved-theme"] });
+} catch {}
+const color = name => "var(--" + name + ")";
+const dims = () => Math.max(220, Math.floor($("plot").getBoundingClientRect().width));
+function svg(width, height, content) {
+  $("plot").innerHTML = '<svg aria-hidden="true" viewBox="0 0 ' + width + ' ' + height + '">' + content + '</svg>';
+}
+const txt = (x,y,value,fill="ink",anchor="middle",size=12) =>
+  `<text x="${x}" y="${y}" fill="${color(fill)}" font-size="${size}" text-anchor="${anchor}">${value}</text>`;
+const line = (x1,y1,x2,y2,c="line",extra="") =>
+  `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color(c)}" ${extra}/>`;
+const rect = (x,y,w,h,c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" fill="${color(c)}"/>`;
+const legend = entries => '<div class="key">' + entries.map(([c,name]) =>
+  `<span><i style="--c:${c}"></i>${name}</span>`).join("") + '</div>';
+function heading(i,title) {
+  return `<header><div><div class="plate">Experiment 0${i} / 05</div><h1>${title}</h1></div>${i === 1 ? '<svg id="chip" viewBox="0 0 74 68" aria-hidden="true"></svg>' : ""}</header>`;
+}
+function buttons(names, label) {
+  return `<div role="group" aria-label="${label}" class="buttons ${names.length === 4 ? "four" : ""}">` +
+    names.map(n => `<button>${n}</button>`).join("") + '</div>';
+}
+function select(buttons, active, callback) {
+  buttons.forEach((button, index) => {
+    button.setAttribute("aria-pressed", index === active);
+    button.onclick = () => callback(index);
+  });
+}
+const press = (active,callback) => select(main.querySelectorAll(".buttons button"),active,callback);
+const scale = (id,label,max,value,min=0) =>
+  `<div class="scale"><label for="${id}">${label}</label><input id="${id}" type="range" min="${min}" max="${max}" value="${value}"><output for="${id}" id="${id}Out"></output></div>`;
+const result = '<div aria-live="polite" aria-atomic="true"><div class="readout" id="stats"></div><p class="note" id="note"></p></div>';
+function readout(entries, note) {
+  $("stats").innerHTML = entries.map(([name,value,c=""]) => `<div><span>${name}</span><b class="${c}">${value}</b></div>`).join("");
+  $("note").innerHTML = note;
+}
+
+function fit() {
+  const parts = [["#176657","Weights"],["#3c749f","Gradients"],["#a65d16","First moment"],["#ab493a","Second moment"]];
+  main.innerHTML = heading(1,"Will it fit on this GPU?") +
+    buttons(["1 · Load BF16","2 · Train FP32","3 · Backward","4 · AdamW step"],"Choose a snapshot") +
+    '<figure><div id="fitPlot"><div id="bar"></div><div class="limit"><b>80 GB</b></div></div>' +
+    legend(parts) + '</figure>' + result;
+  function draw(i) {
+    press(i,draw);
+    const bytes = [[14],[28],[28,28],[28,28,28,28]][i];
+    const total = bytes.reduce((a,b) => a+b);
+    $("bar").innerHTML = bytes.map((b,j) => `<span style="width:${100*b/112}%;background:${parts[j][0]}">${b}</span>`).join("");
+    const faces = ["M28 35 Q37 44 46 35","M28 35 Q37 42 46 35","M30 37 L44 37","M28 40 Q37 28 46 40"];
+    $("chip").innerHTML = `<g fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M24 52l-3 9h-7M48 52l4 9h7M12 28H6m6 8H6m6 8H6m56-16h6m-6 8h6m-6 8h6M26 14V8m10 6V8m10 6V8"/>
+      <rect x="12" y="14" width="50" height="38" rx="7" fill="var(--${i === 3 ? 'card':'mint'})"/>
+      <circle cx="27" cy="28" r="1.8" fill="var(--ink)"/><circle cx="47" cy="28" r="1.8" fill="var(--ink)"/>
+      <path d="${faces[i]}"/>${i===3?'<path d="M64 17l4-8m0 11 5-2" stroke="var(--coral)"/>':''}</g>`;
+    const caption = [
+      "Seven billion weights at two bytes each. These snapshots exclude activations and temporary buffers.",
+      "The FP32 training weights replace the BF16 weights. The original file can stay on disk.",
+      "Each trainable weight now has a gradient of its own. There are 24 GB left for everything else.",
+      "Two FP32 moments ask for another 56 GB. The last 32 GB extend beyond the card."
+    ][i];
+    readout([["State required",total+" GB"],[total>80?"Over capacity":"Room left",Math.abs(80-total)+" GB",total>80?"warn":"soft"]],caption);
+  }
+  draw(0);
+}
+
+function stride() {
+  main.innerHTML = heading(2,"Follow one number") + buttons(["Split heads","Transpose","Make contiguous"],"Choose a layout") +
+    '<figure><div class="unit">Original storage · pick a value</div><div id="row"></div><div id="plot"></div><div class="apart"><span class="unit">Storage after operation</span><code id="offset"></code></div></figure>' + result;
+  let layout=0, pick=8;
+  const values=Array.from({length:12},(_,i)=>i);
+  $("row").innerHTML=values.map(i=>`<button aria-label="Track value ${i}">${i}</button>`).join("");
+  return function draw() {
+    press(layout,i=>{layout=i; draw()});
+    select($("row").querySelectorAll("button"),pick,i=>{pick=i; draw()});
+    const w=dims(), step=w/12, x=i=>(i+.5)*step;
+    const token=i=>Math.floor(i/4), head=i=>Math.floor(i/2)%2;
+    const to=i=>layout===2 ? head(i)*6+token(i)*2+i%2 : i;
+    let g="";
+    for (const i of [...values.filter(i=>i!==pick),pick]) {
+      const c=head(i)?"amber":"green";
+      g+=`<path d="M${x(i)} 1 C${x(i)} 47 ${x(to(i))} 43 ${x(to(i))} 87" fill="none" stroke="${color(c)}" stroke-width="${i===pick?3.5:1.4}" opacity="${i===pick?1:.32}"/>`;
+      g+=rect(x(to(i))-step/2+1,87,step-2,29,i===pick?c:"card");
+      g+=txt(x(to(i)),106,i,i===pick?"page":c);
+    }
+    const groups=layout===2 ? 2:3;
+    for(let i=0;i<groups;i++){
+      const span=w/groups;
+      g+=line(i*span+2,120,(i+1)*span-2,120,"quiet")+txt((i+.5)*span,135,(groups===2?"head ":"token ")+i,"quiet","middle",11);
+    }
+    svg(w,146,g);
+    const coord=layout?[head(pick),token(pick),pick%2]:[token(pick),head(pick),pick%2];
+    $("offset").textContent="offset "+to(pick);
+    readout([[layout?"Head, token, feature":"Token, head, feature","["+coord.join(", ")+"]"],["Strides",["(4, 2, 1)","(2, 4, 1)","(6, 2, 1)"][layout]]],
+      `Value <b>${pick}</b> lives at offset <b>${to(pick)}</b>. `+[
+        "Three tokens, two heads each, two features per head. Only the labels changed.",
+        "The head and token coordinates swap. The physical order stays put.",
+        "The copy puts each head’s tokens together. The logical coordinates stay the same as in the transpose."
+      ][layout]);
+  };
+}
+
+function heads() {
+  main.innerHTML = heading(3,"Who shares a memory?") + buttons(["MHA · 12","GQA · 3","MQA · 1"],"Choose KV head count") +
+    scale("tokens","Tokens",15,10,8) +
+    '<figure><div class="unit">12 query heads</div><div id="plot"></div><div id="caption"></div><div id="hbar"><div></div></div></figure>' + result;
+  let mode=1;
+  return function draw(){
+    press(mode,i=>{mode=i;draw()});
+    $("tokens").oninput=draw;
+    const T=2**Number($("tokens").value), groups=[12,3,1][mode], perGroup=12/groups;
+    $("tokensOut").textContent=T.toLocaleString("en-US");
+    $("tokens").setAttribute("aria-valuetext",T+" tokens");
+    const w=dims(), step=w/12, palette=["green","amber","blue"];
+    let g="";
+    for(let i=0;i<12;i++){
+      const group=Math.floor(i/perGroup), c=palette[group%3];
+      const q=(i+.5)*step,k=(group+.5)*w/groups;
+      g+=`<path d="M${q} 30 C${q} 64 ${k} 65 ${k} 99" stroke="${color(c)}" stroke-width="1.8" fill="none"/>`;
+      g+=rect(i*step+1,5,step-2,25,c)+txt(q,22,i,"page","middle",11);
+    }
+    for(let i=0;i<groups;i++){
+      const k=(i+.5)*w/groups, size=Math.min(w/groups-2,68), c=palette[i%3];
+      g+=rect(k-size/2,99,size,25,c)+txt(k,116,groups===12?i:"KV "+i,"page","middle",11);
+    }
+    svg(w,131,g);
+    $("caption").textContent=groups+" KV "+(groups===1?"head":"heads")+" · "+(100/perGroup).toFixed(mode===2?1:0)+"% of MHA cache";
+    $("hbar").firstChild.style.width=(100/perGroup)+"%";
+    const mib=2*4*T*groups*64*2/2**20;
+    readout([["One layer",mib+" MiB","soft"],["12 layers",mib*12+" MiB"],["Queries per KV",perGroup]],
+      "Four sequences, 64 features per head, BF16. Each query still scores <b>"+T.toLocaleString("en-US")+"</b> keys for one new token.");
+  };
+}
+
+function roof() {
+  const sizes=[1,2,4,8,16,32,64,128,256,384,512,768,1000,1024,1536,2048,3072,4096,8192];
+  main.innerHTML=heading(4,"Find the slower clock") + buttons(["Square matrix","Token projection"],"Choose a multiplication") +
+    scale("size","Side length",sizes.length-1,12) +
+    '<figure><div class="apart"><span class="unit">TFLOP/s</span><code id="shape"></code></div><div id="plot"></div></figure>'+result;
+  let projection=false;
+  const duration=s=>s>=1e-3?(s*1000).toFixed(2)+" ms":s>=1e-6?(s*1e6).toFixed(2)+" µs":s>=1e-9?(s*1e9).toFixed(2)+" ns":s.toExponential(1)+" s";
+  return function draw(){
+    press(Number(projection),i=>{
+      if (Boolean(i)!==projection) $("size").value = i ? 0 : 12;
+      projection=Boolean(i); draw();
+    });
+    $("size").oninput=draw;
+    const m=sizes[Number($("size").value)], n=projection?4096:m;
+    const ops=2*m*n*n, bytes=2*(n*n+2*m*n), intensity=ops/bytes;
+    const math=ops/1e15, traffic=bytes/3e12, ridge=1000/3, rate=Math.min(1000,3*intensity);
+    const label=projection?"Token rows":"Side length";
+    document.querySelector('label[for="size"]').textContent=label;
+    $("size").setAttribute("aria-valuetext",label+" "+m);
+    $("sizeOut").textContent=m;
+    $("shape").textContent=m+"×"+n+" @ "+n+"×"+n;
+    const w=dims(),left=38,right=w-11,top=24,base=172;
+    const x=i=>left+(Math.log10(i)+.55)/4.15*(right-left);
+    const y=f=>base-Math.log10(f)/3*(base-top);
+    let g="";
+    for (const f of [1,10,100,1000]) {
+      g+=line(left,y(f),right,y(f))+txt(left-6,y(f)+4,f,"quiet","end",11);
+    }
+    for(const i of [1,10,100,1000]) {
+      g+=line(x(i),top,x(i),base)+txt(x(i),base+16,i,"quiet","middle",11);
+    }
+    g+=line(x(ridge),top,x(ridge),base,"quiet",'stroke-dasharray="4 4"');
+    g+=txt(x(ridge),12,"ridge ≈ 333","quiet","middle",11);
+    g+=line(x(1/3),base,x(ridge),top,"green",'stroke-width="3"');
+    g+=line(x(ridge),top,right,top,"amber",'stroke-width="3"');
+    g+=txt((left+right)/2,211,"FLOPs / byte · log scales","quiet","middle",11);
+    g+=line(x(intensity),y(rate),x(intensity),base,"coral",'stroke-dasharray="3 3"');
+    g+=`<circle cx="${x(intensity)}" cy="${y(rate)}" r="6.5" fill="var(--coral)" stroke="var(--card)" stroke-width="2"/>`;
+    svg(w,217,g);
+    const bound=intensity===ridge?"At the ridge":intensity<ridge?"Bandwidth bound":"Compute bound";
+    readout([["FLOPs / byte",intensity.toFixed(2)],["Math time",duration(math)],["HBM time",duration(traffic)]],
+      `<b>${bound}.</b> The roof is ${rate.toFixed(1)} TFLOP/s. These are ideal lower bounds on time with each input read once. Small kernels can take much longer.`);
+  };
+}
+
+function replay() {
+  main.innerHTML=heading(5,"What survives the forward pass?") +
+    scale("check","Last layers checkpointed",8,4) +
+    '<figure><div class="apart"><span id="caption"></span><code id="live"></code></div><div class="layers"></div>'+
+    legend([["var(--green)","Saved"],["var(--amber)","Replayed"],["var(--card)","Omitted"]])+
+    '<div id="plot"></div>' + scale("phase","Backward, layer 8 → 1",8,0) + '</figure>' + result;
+  return function draw(){
+    $("check").oninput=draw;
+    $("phase").oninput=draw;
+    const k=Number($("check").value), step=Number($("phase").value);
+    const saved=8-k, peak=saved+(k>0?1:0);
+    $("checkOut").textContent=k;
+    $("phaseOut").textContent=step===0?"Start":9-step;
+    const layer=9-step;
+    const at=s=>s===0?saved:Math.min(saved,9-s)+Number(9-s>saved);
+    const label=step===0?"End of forward":(layer>saved?"Replay layer ":"Use saved layer ")+layer;
+    $("phase").setAttribute("aria-valuetext",label);
+    $("caption").textContent=label;
+    $("live").textContent=at(step)+"A live";
+    document.querySelector(".layers").innerHTML=Array.from({length:8},(_,j)=>{
+      const l=j+1;
+      const c=l>layer?"gone":l<=saved?"kept":l===layer?"rebuilt":"";
+      return `<span class="${c}">${l}</span>`;
+    }).join("");
+    const w=dims(), col=w/10;
+    let g="";
+    for(let i=0;i<10;i++){
+      const a=i===9?0:at(i), h=10*a;
+      const x=col*(i+.5);
+      g+=rect(x-col*.31,100-h,col*.62,h,i===step?"coral":a>saved?"amber":"green");
+      g+=txt(x,94-h,a+"A",i===step?"coral":"quiet","middle",11);
+      g+=txt(x,115,i===0?"Fwd":i===9?"End":9-i,i===step?"coral":"quiet","middle",10);
+    }
+    svg(w,121,g);
+    readout([["Peak internals",peak+"A","soft"],["Training work",(24+k)+"F"],["Extra work","+"+(100*k/24).toFixed(1)+"%"]],
+      "Move backward to inspect the tensors just before each layer’s gradient calculation. Crossed-out layers are finished. Boundary inputs and other memory are excluded.");
+  };
+}
+
+const experiments = {fit, stride, heads, roof, replay};
+let refresh;
+function mount(){
+  const key=location.hash.slice(1);
+  refresh=(Object.hasOwn(experiments,key)?experiments[key]:fit)();
+  refresh?.();
+}
+mount();
+window.addEventListener("hashchange",mount);
+let lastWidth;
+new ResizeObserver(() => {
+  const box=main.getBoundingClientRect();
+  if (box.width !== lastWidth) {
+    lastWidth=box.width;
+    refresh?.();
+  }
+  // Accommodate wrapped labels and the reader's font size without nested scrolling.
+  if (window.frameElement) window.frameElement.style.height=Math.ceil(main.getBoundingClientRect().height)+2+"px";
+}).observe(main);
+</script>
+</body>
+</html>

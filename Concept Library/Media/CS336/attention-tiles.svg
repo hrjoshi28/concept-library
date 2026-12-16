@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="438" viewBox="0 0 660 438" role="img" aria-labelledby="title desc">
+<title id="title">Two schedules for the same attention row</title>
+<desc id="desc">The first schedule writes a square score matrix and a square probability matrix to HBM. The second consumes one tile at a time on chip and updates a running maximum, denominator and weighted sum for each query row.</desc>
+<defs>
+  <pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 16V0H16" fill="none" stroke="#fffef9" stroke-width="2"/></pattern>
+  <marker id="end" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5 0 10" fill="#39594e"/></marker>
+  <g id="matrix"><rect width="128" height="128" rx="2"/><rect width="128" height="128" fill="url(#grid)"/></g>
+</defs>
+<style>
+text {font:19px system-ui,sans-serif;fill:#193e37;text-anchor:middle}
+.label {font:bold 16px monospace;letter-spacing:1px;text-anchor:start}
+.math {font:italic 22px Georgia,serif}
+.arrow {fill:none;stroke:#39594e;stroke-width:2;marker-end:url(#end)}
+</style>
+<rect width="660" height="438" rx="16" fill="#f6f5ed"/>
+<text x="31" y="34" class="label">SEPARATE KERNELS · HBM</text>
+<use href="#matrix" x="40" y="58" fill="#cdded5"/>
+<use href="#matrix" x="273" y="58" fill="#cdded5"/>
+<path class="arrow" d="M176 121H262M408 121H543"/>
+<text x="218" y="105">softmax</text>
+<text x="476" y="105">mix with V</text>
+<rect x="554" y="58" width="64" height="128" fill="#69ac93"/>
+<rect x="554" y="58" width="64" height="128" fill="url(#grid)"/>
+<text x="104" y="213">Scores</text><text x="337" y="213">Probabilities</text><text x="586" y="213">Output</text>
+<path stroke="#c2d1c6" d="M28 237H632"/>
+<text x="31" y="270" class="label">TILED ATTENTION · ON CHIP</text>
+<g transform="translate(40 304)">
+  <rect width="128" height="48" fill="#e5e2d7" stroke="#bebfb3" stroke-dasharray="4 4"/>
+  <rect width="32" height="48" fill="#b1d7c8"/>
+  <rect x="32" width="32" height="48" fill="#c47433"/>
+  <rect width="128" height="48" fill="url(#grid)"/>
+</g>
+<path class="arrow" d="M177 328H251M414 328H536"/>
+<text x="214" y="310">update</text>
+<rect x="261" y="304" width="144" height="48" rx="5" fill="#d1e7dc" stroke="#76a890"/>
+<text x="333" y="335" class="math">m, ℓ, u</text>
+<text x="476" y="311">finish row</text>
+<rect x="554" y="304" width="64" height="48" fill="#69ac93"/>
+<rect x="554" y="304" width="64" height="48" fill="url(#grid)"/>
+<text x="104" y="384">One tile at a time</text>
+<text x="333" y="384">Running state</text>
+<text x="586" y="384" class="math">u / ℓ</text>
+<text x="330" y="418" style="font-size:17px">Only three query rows are shown in the lower strip.</text>
+</svg>

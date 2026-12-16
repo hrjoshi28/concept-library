@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 274" width="660" height="274" role="img" aria-labelledby="title desc">
+<title id="title">Why the update disappears in BF16</title>
+<desc id="desc">The proposed 0.9999 is only 2.56 percent of the way from 1 to its nearest lower BF16 neighbor. It rounds back to 1.</desc>
+<style>
+text {fill:#193e37;font:19px system-ui,sans-serif}
+.mono {font:18px monospace}
+.warm {fill:#9c411f}
+.rule {fill:none;stroke:#244b43;stroke-width:2}
+.heavy {font-weight:600}
+</style>
+<rect width="660" height="274" rx="16" fill="#f6f5ed"/>
+<text x="30" y="39" style="font:25px Georgia,serif">A very short walk from 1</text>
+<path d="M84 106H330V151H84Z" fill="#e9e6dc"/>
+<path d="M330 106H576V151H330Z" fill="#cce9dc"/>
+<text x="207" y="135" text-anchor="middle">round down</text>
+<text x="453" y="135" text-anchor="middle">round up</text>
+<path class="rule" d="M84 99v62m0-10h492m0-52v62"/>
+<path class="rule" stroke-dasharray="4 4" d="M330 99v64"/>
+<text x="330" y="85" text-anchor="middle">midpoint</text>
+<text x="84" y="187" text-anchor="middle" class="mono">0.99609375</text>
+<text x="330" y="187" text-anchor="middle" class="mono">0.998046875</text>
+<text x="576" y="187" text-anchor="middle" class="mono">1.0</text>
+<path d="M518 69Q563 70 563.4 101" fill="none" stroke="#a94824" stroke-width="2"/>
+<text x="506" y="74" text-anchor="end" class="mono warm heavy">0.9999</text>
+<circle cx="563.4048" cy="106" r="6" fill="#b24b28" stroke="#f6f5ed" stroke-width="2"/>
+<text x="330" y="238" text-anchor="middle" class="heavy">The step covers just 2.56% of the gap.</text>
+</svg>
